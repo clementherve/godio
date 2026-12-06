@@ -90,6 +90,33 @@ auto_stop_warning = "30s"    # notice given before that ("0s" = none)
 `godio doctor` prints the current setting, and `godio record` shows the
 countdown inline next to the VU meters.
 
+## Meeting detection
+
+godio can notice a call starting and ending by watching which applications
+hold the microphone (Teams, Zoom, Meet in a browser… anything Windows lists in
+its microphone privacy settings). Both halves only **ask**, through a
+notification with two buttons; neither records nor stops anything on a guess.
+
+| Setting               | Default | What it does                                                          |
+| --------------------- | ------- | --------------------------------------------------------------------- |
+| `meetings.detect`     | `false` | offer to start once another app has held the mic for `delay`          |
+| `meetings.delay`      | `"3s"`  |                                                                       |
+| `meetings.detect_end` | `false` | offer to stop once that app has released the mic for `end_delay`      |
+| `meetings.end_delay`  | `"10s"` | longer than `delay`: a call that drops and reconnects is one meeting |
+
+```toml
+[meetings]
+detect     = true
+delay      = "3s"
+detect_end = true
+end_delay  = "10s"
+```
+
+End detection only applies to a recording during which another application
+was heard on the microphone: a recording started by hand for a meeting in a
+room is never prompted. Both are toggled from **Configuration** in the tray,
+and the silence-based automatic stop above still applies if nobody answers.
+
 ## Language
 
 The interface speaks French and English. By default it follows the language you
