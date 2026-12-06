@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="{{.Lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.T.Title}}</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f6f5f2; --card: #ffffff; --ink: #1d1d1b; --muted: #6b6a66;
+    --line: #e3e1dc; --accent: #2f6f4f; --accent-ink: #ffffff;
+    --ok-bg: #e6f2ea; --ok-ink: #1f5137; --err-bg: #fbeaea; --err-ink: #7a1f1f;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #161615; --card: #1f1f1d; --ink: #ecebe7; --muted: #9a9892;
+      --line: #33322f; --accent: #5fae86; --accent-ink: #0f1a14;
+      --ok-bg: #173325; --ok-ink: #bfe3cf; --err-bg: #3a1a1a; --err-ink: #f2c4c4;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  main { max-width: 760px; margin: 0 auto; padding: 32px 20px 96px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .intro { color: var(--muted); margin: 0 0 4px; }
+  .path { color: var(--muted); font: 12px ui-monospace, Consolas, monospace; margin: 0 0 24px; word-break: break-all; }
+  .banner { border-radius: 8px; padding: 10px 14px; margin: 0 0 20px; }
+  .banner.ok { background: var(--ok-bg); color: var(--ok-ink); }
+  .banner.err { background: var(--err-bg); color: var(--err-ink); }
+  .banner ul { margin: 6px 0 0; padding-left: 20px; }
+  fieldset {
+    background: var(--card); border: 1px solid var(--line); border-radius: 10px;
+    margin: 0 0 16px; padding: 6px 18px 14px;
+  }
+  legend { font-weight: 600; padding: 0 6px; margin-left: -6px; }
+  .row {
+    display: grid; grid-template-columns: 240px 1fr; gap: 4px 16px;
+    align-items: center; padding: 8px 0; border-top: 1px solid var(--line);
+  }
+  legend + .row { border-top: 0; }
+  .row > label { font-weight: 500; }
+  .hint { grid-column: 2; color: var(--muted); font-size: 12.5px; }
+  input[type=text], input[type=number], select {
+    width: 100%; font: inherit; color: inherit; background: var(--bg);
+    border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px;
+  }
+  input:focus-visible, select:focus-visible, button:focus-visible {
+    outline: 2px solid var(--accent); outline-offset: 1px;
+  }
+  .inline { display: flex; gap: 8px; }
+  .check { display: flex; gap: 10px; align-items: center; grid-column: 1 / -1; font-weight: 500; }
+  .check input { width: 18px; height: 18px; accent-color: var(--accent); }
+  button {
+    font: inherit; border-radius: 6px; padding: 6px 12px; cursor: pointer;
+    border: 1px solid var(--line); background: var(--card); color: inherit; white-space: nowrap;
+  }
+  .bar {
+    position: fixed; left: 0; right: 0; bottom: 0; background: var(--card);
+    border-top: 1px solid var(--line); padding: 12px 20px;
+  }
+  .bar div { max-width: 760px; margin: 0 auto; display: flex; justify-content: flex-end; }
+  .bar button { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); padding: 8px 20px; font-weight: 600; }
+  @media (max-width: 600px) {
+    .row { grid-template-columns: 1fr; }
+    .hint { grid-column: 1; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>{{.T.Title}}</h1>
+  <p class="intro">{{.T.Intro}}</p>
+  <p class="path">{{.Path}}</p>
+
+  {{if .Saved}}<div class="banner ok" role="status">{{.T.Saved}}</div>{{end}}
+  {{if .Err}}<div class="banner err" role="alert">{{.T.ErrorsTitle}}
+    <ul>{{range split .Err}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
+
+  <form method="post" action="/" id="form">
+    <input type="hidden" name="t" value="{{.Token}}">
+
+    <fieldset>
+      <legend>{{.T.SecInterface}}</legend>
+      <div class="row">
+        <label for="language">{{.T.Language}}</label>
+        <select id="language" name="language">
+          {{$cur := .Cfg.Language}}{{$auto := .T.LanguageAuto}}
+          {{range .Languages}}<option value="{{.}}"{{if eq . $cur}} selected{{end}}>{{if eq . "auto"}}{{$auto}}{{else if eq . "fr"}}Français{{else}}English{{end}}</option>{{end}}
+        </select>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>{{.T.SecVault}}</legend>
+      <div class="row">
+        <label for="vault">{{.T.Vault}}</label>
+        <div class="inline">
+          <input type="text" id="vault" name="obsidian.vault" value="{{.Cfg.Obsidian.Vault}}" required>
+          {{if .CanPick}}<button type="button" id="pick">{{.T.Browse}}</button>{{end}}
+        </div>
+      </div>
+      <div class="row">
+        <label for="daily">{{.T.DailyFolder}}</label>
+        <input type="text" id="daily" name="obsidian.daily_folder" value="{{.Cfg.Obsidian.DailyFolder}}">
+      </div>
+      <div class="row">
+        <label for="datefmt">{{.T.DateFormat}}</label>
+        <input type="text" id="datefmt" name="obsidian.date_format" value="{{.Cfg.Obsidian.DateFormat}}" required>
+        <span class="hint">{{.T.DateFormatHint}}</span>
+      </div>
+      <div class="row">
+        <label for="heading">{{.T.Heading}}</label>
+        <input type="text" id="heading" name="obsidian.heading" value="{{.Cfg.Obsidian.Heading}}" required>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>{{.T.SecTranscription}}</legend>
+      <div class="row">
+        <label for="wlang">{{.T.WhisperLanguage}}</label>
+        <input type="text" id="wlang" name="whisper.language" value="{{.Cfg.Whisper.Language}}" required>
+        <span class="hint">{{.T.WhisperLanguageHint}}</span>
+      </div>
+      <div class="row">
+        <label for="preset">{{.T.Preset}}</label>
+        <select id="preset" name="whisper.preset">
+          {{$cur := .Cfg.Whisper.Preset}}
+          {{range .Presets}}<option value="{{.}}"{{if eq . $cur}} selected{{end}}>{{.}}</option>{{end}}
+        </select>
+      </div>
+      <div class="row">
+        <label for="backend">{{.T.Backend}}</label>
+        <select id="backend" name="whisper.backend">
+          {{$cur := .Cfg.Whisper.Backend}}
+          {{range .Backends}}<option value="{{.}}"{{if eq . $cur}} selected{{end}}>{{.}}</option>{{end}}
+        </select>
+      </div>
+      <div class="row">
+        <label for="threads">{{.T.Threads}}</label>
+        <input type="number" id="threads" name="whisper.threads" min="0" value="{{.Cfg.Whisper.Threads}}">
+        <span class="hint">{{.T.ThreadsHint}}</span>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>{{.T.SecNotes}}</legend>
+      <div class="row">
+        <label for="style">{{.T.Style}}</label>
+        <select id="style" name="claude.style">
+          {{$cur := .Cfg.Claude.Style}}
+          {{range .Styles}}<option value="{{.}}"{{if eq . $cur}} selected{{end}}>{{styleLabel .}}</option>{{end}}
+        </select>
+      </div>
+      <div class="row">
+        <label for="model">{{.T.Model}}</label>
+        <input type="text" id="model" name="claude.model" value="{{.Cfg.Claude.Model}}" required>
+      </div>
+      <div class="row">
+        <label for="timeout">{{.T.Timeout}}</label>
+        <input type="text" id="timeout" name="claude.timeout" value="{{.Cfg.Claude.Timeout}}">
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>{{.T.SecAudio}}</legend>
+      <div class="row">
+        <label for="autostop">{{.T.AutoStop}}</label>
+        <input type="text" id="autostop" name="audio.auto_stop" value="{{.Cfg.Audio.AutoStop}}">
+        <span class="hint">{{.T.DurationHint}}</span>
+      </div>
+      <div class="row">
+        <label for="autowarn">{{.T.AutoStopWarning}}</label>
+        <input type="text" id="autowarn" name="audio.auto_stop_warning" value="{{.Cfg.Audio.AutoStopWarning}}">
+      </div>
+      <div class="row">
+        <label for="silence">{{.T.SilenceDBFS}}</label>
+        <input type="number" id="silence" name="audio.silence_dbfs" step="1" max="-1" value="{{.Cfg.Audio.SilenceDBFS}}">
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>{{.T.SecMeetings}}</legend>
+      <div class="row">
+        <label class="check"><input type="checkbox" name="meetings.detect"{{if .Cfg.Meetings.Detect}} checked{{end}}>{{.T.Detect}}</label>
+      </div>
+      <div class="row">
+        <label for="delay">{{.T.Delay}}</label>
+        <input type="text" id="delay" name="meetings.delay" value="{{.Cfg.Meetings.Delay}}">
+      </div>
+      <div class="row">
+        <label class="check"><input type="checkbox" name="meetings.detect_end"{{if .Cfg.Meetings.DetectEnd}} checked{{end}}>{{.T.DetectEnd}}</label>
+      </div>
+      <div class="row">
+        <label for="enddelay">{{.T.EndDelay}}</label>
+        <input type="text" id="enddelay" name="meetings.end_delay" value="{{.Cfg.Meetings.EndDelay}}">
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>{{.T.SecSessions}}</legend>
+      <div class="row">
+        <label for="keepaudio">{{.T.KeepAudioDays}}</label>
+        <input type="number" id="keepaudio" name="sessions.keep_audio_days" min="0" value="{{.Cfg.Sessions.KeepAudioDays}}">
+        <span class="hint">{{.T.ZeroNever}}</span>
+      </div>
+      <div class="row">
+        <label for="keep">{{.T.KeepDays}}</label>
+        <input type="number" id="keep" name="sessions.keep_days" min="0" value="{{.Cfg.Sessions.KeepDays}}">
+        <span class="hint">{{.T.ZeroNever}}</span>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>{{.T.SecUpdate}}</legend>
+      <div class="row">
+        <label class="check"><input type="checkbox" name="update.check_on_start"{{if .Cfg.Update.CheckOnStart}} checked{{end}}>{{.T.CheckOnStart}}</label>
+      </div>
+      <div class="row">
+        <label class="check"><input type="checkbox" name="update.prerelease"{{if .Cfg.Update.Prerelease}} checked{{end}}>{{.T.Prerelease}}</label>
+      </div>
+    </fieldset>
+
+    <div class="bar"><div><button type="submit">{{.T.Save}}</button></div></div>
+  </form>
+</main>
+{{if .CanPick}}
+<script>
+  document.getElementById("pick").addEventListener("click", async () => {
+    const body = new URLSearchParams({ t: {{.Token}} });
+    const res = await fetch("/pick-vault", { method: "POST", body });
+    const out = await res.json();
+    if (out.path) document.getElementById("vault").value = out.path;
+    else if (out.error) alert(out.error);
+  });
+</script>
+{{end}}
+</body>
+</html>

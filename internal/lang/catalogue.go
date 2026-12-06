@@ -24,6 +24,8 @@ type CLIStrings struct {
 	UsageDryRunSetup      string
 	UsageConfig           string
 	UsageConfigEdit       string
+	UsageConfigUI         string
+	ConfigUIFmt           string
 	UsageUpdate           string
 	UsageCheck            string
 	UsagePrerelease       string
@@ -100,6 +102,8 @@ type TrayStrings struct {
 	PickVault              string
 	PickVaultTitle         string
 	VaultPrefix            string
+	Settings               string
+	SettingsTooltip        string
 	OpenConfig             string
 	Reload                 string
 	Reloaded               string
@@ -268,4 +272,55 @@ type NotesStrings struct {
 	Done                string
 	StageTranscription  string
 	StageExtraction     string
+}
+
+// SettingsStrings covers the settings page the tray and `godio config ui` open in a browser.
+type SettingsStrings struct {
+	Title               string
+	Intro               string
+	Save                string
+	Saved               string
+	ErrorsTitle         string
+	Browse              string
+	DurationHint        string
+	ZeroNever           string
+	SecInterface        string
+	SecVault            string
+	SecTranscription    string
+	SecNotes            string
+	SecAudio            string
+	SecMeetings         string
+	SecSessions         string
+	SecUpdate           string
+	Language            string
+	LanguageAuto        string
+	Vault               string
+	DailyFolder         string
+	DateFormat          string
+	DateFormatHint      string
+	Heading             string
+	WhisperLanguage     string
+	WhisperLanguageHint string
+	Preset              string
+	Backend             string
+	Threads             string
+	ThreadsHint         string
+	Style               string
+	Model               string
+	Timeout             string
+	AutoStop            string
+	AutoStopWarning     string
+	SilenceDBFS         string
+	Detect              string
+	Delay               string
+	DetectEnd           string
+	EndDelay            string
+	KeepAudioDays       string
+	KeepDays            string
+	CheckOnStart        string
+	Prerelease          string
+	BadDurationFmt      string
+	BadNumberFmt        string
+	BadChoiceFmt        string
+	EmptyFmt            string
 }

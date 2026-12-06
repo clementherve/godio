@@ -28,12 +28,13 @@ const (
 // Strings is the whole catalogue, grouped by where the text appears.
 type Strings struct {
 	// Lang names the catalogue, so code holding one can tell which it has.
-	Lang   Lang
-	CLI    CLIStrings
-	Tray   TrayStrings
-	Doctor DoctorStrings
-	Err    ErrStrings
-	Notes  NotesStrings
+	Lang     Lang
+	CLI      CLIStrings
+	Tray     TrayStrings
+	Doctor   DoctorStrings
+	Err      ErrStrings
+	Notes    NotesStrings
+	Settings SettingsStrings
 }
 
 // current holds the catalogue in use. One language per process, set once at
