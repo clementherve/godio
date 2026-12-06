@@ -24,6 +24,7 @@ import (
 	"github.com/clementherve/godio/internal/lang"
 	"github.com/clementherve/godio/internal/pipeline"
 	"github.com/clementherve/godio/internal/selfupdate"
+	"github.com/clementherve/godio/internal/settings"
 )
 
 // version is stamped at build time by the CI workflow:
@@ -182,6 +183,13 @@ func newApp() *cli.Command {
 						Usage: lang.T().CLI.UsageConfigEdit,
 						Action: func(context.Context, *cli.Command) error {
 							return cmdConfigEdit()
+						},
+					},
+					{
+						Name:  "ui",
+						Usage: lang.T().CLI.UsageConfigUI,
+						Action: func(ctx context.Context, _ *cli.Command) error {
+							return cmdConfigUI(ctx)
 						},
 					},
 				},
@@ -386,6 +394,37 @@ func cmdConfigEdit() error {
 		return err
 	}
 	return openInEditor(path)
+}
+
+// cmdConfigUI serves the settings page and opens it, until Ctrl+C.
+func cmdConfigUI(ctx context.Context) error {
+	if _, err := load(); err != nil {
+		return err
+	}
+	srv, err := settings.Start(nil)
+	if err != nil {
+		return err
+	}
+	defer srv.Close()
+	fmt.Printf(lang.T().CLI.ConfigUIFmt, srv.URL())
+	openBrowser(srv.URL())
+	<-ctx.Done()
+	return nil
+}
+
+// openBrowser opens a URL in the default browser. Failing is not an error:
+// the URL has been printed and can be opened by hand.
+func openBrowser(url string) {
+	var cmd *exec.Cmd
+	switch runtime.GOOS {
+	case "windows":
+		cmd = exec.Command("rundll32", "url.dll,FileProtocolHandler", url)
+	case "darwin":
+		cmd = exec.Command("open", url)
+	default:
+		cmd = exec.Command("xdg-open", url)
+	}
+	_ = cmd.Start()
 }
 
 func cmdConfigShow() error {

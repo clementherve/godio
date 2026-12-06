@@ -24,6 +24,7 @@ import (
 	"github.com/clementherve/godio/internal/pipeline"
 	"github.com/clementherve/godio/internal/proc"
 	"github.com/clementherve/godio/internal/selfupdate"
+	"github.com/clementherve/godio/internal/settings"
 	"github.com/clementherve/godio/internal/winui"
 )
 
@@ -52,16 +53,21 @@ type App struct {
 	mFolder *systray.MenuItem
 	mQuit   *systray.MenuItem
 
-	mVault   *systray.MenuItem
-	mDetect  *systray.MenuItem
-	mEnd     *systray.MenuItem
-	mEdit    *systray.MenuItem
-	mReload  *systray.MenuItem
-	mSetup   *systray.MenuItem
-	mUpdate  *systray.MenuItem
-	mRestart *systray.MenuItem
+	mSettings *systray.MenuItem
+	mVault    *systray.MenuItem
+	mDetect   *systray.MenuItem
+	mEnd      *systray.MenuItem
+	mEdit     *systray.MenuItem
+	mReload   *systray.MenuItem
+	mSetup    *systray.MenuItem
+	mUpdate   *systray.MenuItem
+	mRestart  *systray.MenuItem
 
 	styleItems []*styleItem
+
+	// settings is the settings page, started on first use and kept for the
+	// life of the tray so a second click reopens the same address.
+	settings *settings.Server
 
 	notifier notify.Notifier
 
@@ -107,6 +113,7 @@ func (a *App) onReady() {
 
 	systray.AddSeparator()
 	cfgMenu := systray.AddMenuItem(lang.T().Tray.ConfigMenu, "")
+	a.mSettings = cfgMenu.AddSubMenuItem(lang.T().Tray.Settings, lang.T().Tray.SettingsTooltip)
 	a.mVault = cfgMenu.AddSubMenuItem(lang.T().Tray.PickVault, "")
 	a.buildStyleMenu(cfgMenu)
 	a.mDetect = cfgMenu.AddSubMenuItemCheckbox(lang.T().Tray.DetectMenu,
@@ -142,6 +149,9 @@ func (a *App) onExit() {
 	}
 	if a.actx != nil {
 		a.actx.Close()
+	}
+	if a.settings != nil {
+		_ = a.settings.Close()
 	}
 }
 
@@ -262,6 +272,7 @@ func (a *App) loop() {
 	}
 
 	watch(a.mToggle, a.toggle)
+	watch(a.mSettings, a.openSettings)
 	watch(a.mVault, a.chooseVault)
 	watch(a.mDetect, a.toggleDetect)
 	watch(a.mEnd, a.toggleDetectEnd)
@@ -905,6 +916,20 @@ func (a *App) chooseVault() {
 	}()
 }
 
+// openSettings opens the settings page in the default browser. Saving there
+// reloads the tray's configuration, exactly as « Recharger » does.
+func (a *App) openSettings() {
+	if a.settings == nil {
+		srv, err := settings.Start(func(config.Config) { a.post(a.reloadConfig) })
+		if err != nil {
+			a.fail(err)
+			return
+		}
+		a.settings = srv
+	}
+	open(a.settings.URL())
+}
+
 func (a *App) editConfig() {
 	path, err := config.Path()
 	if err != nil {
@@ -955,6 +980,7 @@ func (a *App) relabel() {
 		title string
 	}{
 		{a.mToggle, toggle},
+		{a.mSettings, lang.T().Tray.Settings},
 		{a.mVault, lang.T().Tray.PickVault},
 		{a.mDetect, lang.T().Tray.DetectMenu},
 		{a.mEnd, lang.T().Tray.DetectEndMenu},
