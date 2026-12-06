@@ -106,6 +106,15 @@ type Meetings struct {
 	// Delay is how long the microphone must be in continuous use before
 	// recording starts. It filters out alerts and one-off microphone tests.
 	Delay Duration `toml:"delay"`
+	// DetectEnd is the mirror of Detect: it offers to stop a recording once
+	// the application that held the microphone during it has released it for
+	// EndDelay. It is separate from Detect because one is useful without the
+	// other — a recording started by hand can still end on its own.
+	DetectEnd bool `toml:"detect_end"`
+	// EndDelay is how long the microphone must stay released before the
+	// meeting counts as over. Longer than Delay: a call that drops and
+	// reconnects is still the same meeting.
+	EndDelay Duration `toml:"end_delay"`
 }
 
 // Whisper points at the whisper.cpp binary and its models, and tunes how hard
@@ -189,8 +198,10 @@ func Default() Config {
 			AutoStopWarning: Duration{30 * time.Second},
 		},
 		Meetings: Meetings{
-			Detect: false,
-			Delay:  Duration{3 * time.Second},
+			Detect:    false,
+			Delay:     Duration{3 * time.Second},
+			DetectEnd: false,
+			EndDelay:  Duration{10 * time.Second},
 		},
 		Whisper: Whisper{
 			Exe:      filepath.Join("whisper", "whisper-cli"+exeSuffix()),
@@ -302,6 +313,10 @@ const headerFR = `# Configuration de godio.
 #   meetings.detect  démarrer quand une autre application utilise le micro
 #                    (false par défaut)
 #   meetings.delay   durée d'utilisation continue avant de démarrer ("3s")
+#   meetings.detect_end  proposer d'arrêter quand l'application qui utilisait
+#                        le micro le libère (false par défaut)
+#   meetings.end_delay   durée de libération continue avant de proposer
+#                        l'arrêt ("10s")
 
 `
 
@@ -337,6 +352,9 @@ const headerEN = `# godio configuration.
 #   meetings.detect  start when another application uses the microphone
 #                    (false by default)
 #   meetings.delay   how long it must be in continuous use first ("3s")
+#   meetings.detect_end  offer to stop when the application that was using
+#                        the microphone releases it (false by default)
+#   meetings.end_delay   how long it must stay released first ("10s")
 
 `
 
@@ -428,6 +446,9 @@ func (c *Config) normalise() {
 	}
 	if c.Meetings.Delay.Duration <= 0 {
 		c.Meetings.Delay = d.Meetings.Delay
+	}
+	if c.Meetings.EndDelay.Duration <= 0 {
+		c.Meetings.EndDelay = d.Meetings.EndDelay
 	}
 	if c.Whisper.Language == "" {
 		c.Whisper.Language = d.Whisper.Language

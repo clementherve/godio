@@ -111,6 +111,14 @@ type TrayStrings struct {
 	DetectedBody           string
 	DetectedStart          string
 	DetectedDismiss        string
+	DetectEndMenu          string
+	DetectEndTooltip       string
+	DetectEndOn            string
+	DetectEndOff           string
+	EndedTitle             string
+	EndedBody              string
+	EndedStop              string
+	EndedContinue          string
 	StyleMenu              string
 	StyleTooltip           string
 	StylePrefix            string

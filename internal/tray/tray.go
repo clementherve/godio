@@ -54,6 +54,7 @@ type App struct {
 
 	mVault   *systray.MenuItem
 	mDetect  *systray.MenuItem
+	mEnd     *systray.MenuItem
 	mEdit    *systray.MenuItem
 	mReload  *systray.MenuItem
 	mSetup   *systray.MenuItem
@@ -110,6 +111,8 @@ func (a *App) onReady() {
 	a.buildStyleMenu(cfgMenu)
 	a.mDetect = cfgMenu.AddSubMenuItemCheckbox(lang.T().Tray.DetectMenu,
 		lang.T().Tray.DetectTooltip, a.cfg.Meetings.Detect)
+	a.mEnd = cfgMenu.AddSubMenuItemCheckbox(lang.T().Tray.DetectEndMenu,
+		lang.T().Tray.DetectEndTooltip, a.cfg.Meetings.DetectEnd)
 	a.mEdit = cfgMenu.AddSubMenuItem(lang.T().Tray.OpenConfig, "")
 	a.mReload = cfgMenu.AddSubMenuItem(lang.T().Tray.Reload, "")
 	a.mSetup = systray.AddMenuItem(lang.T().Tray.Setup, "")
@@ -261,6 +264,7 @@ func (a *App) loop() {
 	watch(a.mToggle, a.toggle)
 	watch(a.mVault, a.chooseVault)
 	watch(a.mDetect, a.toggleDetect)
+	watch(a.mEnd, a.toggleDetectEnd)
 	watch(a.mEdit, a.editConfig)
 	watch(a.mReload, a.reloadConfig)
 	watch(a.mSetup, func() { go a.runSetup() })
@@ -330,42 +334,71 @@ func (a *App) busy() bool {
 
 // detectSettings reads the meeting-detection settings under the lock, since
 // reloading the configuration can change them while the watcher runs.
-func (a *App) detectSettings() (bool, time.Duration) {
+func (a *App) detectSettings() meeting.Settings {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return a.cfg.Meetings.Detect, a.cfg.Meetings.Delay.Duration
+	m := a.cfg.Meetings
+	return meeting.Settings{
+		Start:      m.Detect,
+		StartDelay: m.Delay.Duration,
+		End:        m.DetectEnd,
+		EndDelay:   m.EndDelay.Duration,
+	}
 }
 
 // toggleDetect flips automatic meeting detection and persists the choice.
 func (a *App) toggleDetect() {
+	a.toggleSetting(a.mDetect, &a.cfg.Meetings.Detect,
+		lang.T().Tray.DetectOn, lang.T().Tray.DetectOff)
+}
+
+// toggleDetectEnd flips meeting-end detection and persists the choice.
+func (a *App) toggleDetectEnd() {
+	a.toggleSetting(a.mEnd, &a.cfg.Meetings.DetectEnd,
+		lang.T().Tray.DetectEndOn, lang.T().Tray.DetectEndOff)
+}
+
+// toggleSetting flips a boolean of a.cfg behind a checkbox, saves it, and says
+// so in the status line. field must point into a.cfg: it is written under the
+// lock.
+func (a *App) toggleSetting(item *systray.MenuItem, field *bool, on, off string) {
 	a.mu.Lock()
-	a.cfg.Meetings.Detect = !a.cfg.Meetings.Detect
-	enabled := a.cfg.Meetings.Detect
+	*field = !*field
+	enabled := *field
 	cfg := a.cfg
 	a.mu.Unlock()
 
-	if enabled {
-		a.mDetect.Check()
-	} else {
-		a.mDetect.Uncheck()
-	}
+	setChecked(item, enabled)
 	if err := cfg.Save(); err != nil {
 		a.fail(err)
 		return
 	}
 	if enabled {
-		a.mStatus.SetTitle(lang.T().Tray.DetectOn)
+		a.mStatus.SetTitle(on)
 		return
 	}
-	a.mStatus.SetTitle(lang.T().Tray.DetectOff)
+	a.mStatus.SetTitle(off)
 }
 
-// watchMeetings asks whether to start a recording when another application
-// has held the microphone for the configured delay.
-//
-// latched keeps one meeting from prompting more than once. It is set as soon
-// as a detection is acted on, and cleared only when the microphone is
-// released, so dismissing the notification does not bring it straight back.
+func setChecked(item *systray.MenuItem, checked bool) {
+	if checked {
+		item.Check()
+	} else {
+		item.Uncheck()
+	}
+}
+
+// recording reports whether a recording is running (not processing).
+func (a *App) recording() bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.rec != nil && a.rec.Running()
+}
+
+// watchMeetings samples the microphone once a second and asks the user to
+// start a recording when a meeting seems to begin, or to stop it when the
+// meeting seems over. The decisions live in meeting.Watcher; this loop only
+// feeds it and turns its events into prompts.
 func (a *App) watchMeetings() {
 	detector, err := meeting.New()
 	if err != nil {
@@ -376,13 +409,13 @@ func (a *App) watchMeetings() {
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
 
-	var since time.Time
-	var latched bool
+	var w meeting.Watcher
 	var loggedErr string
-	for range ticker.C {
-		detect, delay := a.detectSettings()
-		if !detect {
-			since, latched, loggedErr = time.Time{}, false, ""
+	for now := range ticker.C {
+		settings := a.detectSettings()
+		if !settings.Start && !settings.End {
+			w.Reset()
+			loggedErr = ""
 			continue
 		}
 
@@ -392,32 +425,25 @@ func (a *App) watchMeetings() {
 				log.Printf("meeting detection: %v", err)
 				loggedErr = msg
 			}
-			since, latched = time.Time{}, false
+			w.Reset()
 			continue
 		}
 		loggedErr = ""
 
-		if !inUse {
-			since, latched = time.Time{}, false
-			continue
+		a.mu.Lock()
+		sample := meeting.Sample{
+			Now:       now,
+			InUse:     inUse,
+			Recording: a.rec != nil && a.rec.Running(),
+			Busy:      a.busyLocked(),
 		}
-		if latched {
-			continue
-		}
-		if a.busy() {
-			// A recording or a processing run already owns the tray. Do not
-			// auto-start when it ends: the microphone is still held, so the
-			// meeting the user stopped is probably the same one.
-			latched = true
-			continue
-		}
-		if since.IsZero() {
-			since = time.Now()
-			continue
-		}
-		if time.Since(since) >= delay {
-			latched = true
+		a.mu.Unlock()
+
+		switch w.Step(settings, sample) {
+		case meeting.Started:
 			a.post(a.askDetected)
+		case meeting.Ended:
+			a.post(a.askEnded)
 		}
 	}
 }
@@ -445,6 +471,38 @@ func (a *App) startDetected() {
 		return
 	}
 	a.start()
+}
+
+// askEnded is the mirror of askDetected: it offers to stop a recording whose
+// meeting seems over. Stopping is left to the notification action for the same
+// reason starting is: the microphone being released is a guess — someone
+// switching headsets, a call moving to another app — and cutting a meeting
+// short on a guess would cost more than letting it run.
+//
+// audio.auto_stop still stands behind it: if nobody answers and the room is
+// silent, the silence watchdog ends the recording on its own.
+func (a *App) askEnded() {
+	if !a.recording() {
+		return
+	}
+	log.Printf("meeting end detected; asking to stop recording")
+	a.notifier.Ask(
+		lang.T().Tray.EndedTitle,
+		lang.T().Tray.EndedBody,
+		lang.T().Tray.EndedStop,
+		lang.T().Tray.EndedContinue,
+		func() { a.post(a.stopDetected) },
+	)
+}
+
+// stopDetected stops a recording from the end-of-meeting notification.
+func (a *App) stopDetected() {
+	a.mu.Lock()
+	ok := !a.working && a.rec != nil && a.rec.Running()
+	a.mu.Unlock()
+	if ok {
+		a.stop()
+	}
 }
 
 // selectDevice applies a radio-style choice within one submenu.
@@ -871,11 +929,8 @@ func (a *App) reloadConfig() {
 	a.cfg = cfg
 	// The style *is* read from the file, so the ticks have to follow it.
 	a.markStyleLocked()
-	if cfg.Meetings.Detect {
-		a.mDetect.Check()
-	} else {
-		a.mDetect.Uncheck()
-	}
+	setChecked(a.mDetect, cfg.Meetings.Detect)
+	setChecked(a.mEnd, cfg.Meetings.DetectEnd)
 	a.mu.Unlock()
 
 	lang.Use(lang.Resolve(cfg.Language))
@@ -902,6 +957,7 @@ func (a *App) relabel() {
 		{a.mToggle, toggle},
 		{a.mVault, lang.T().Tray.PickVault},
 		{a.mDetect, lang.T().Tray.DetectMenu},
+		{a.mEnd, lang.T().Tray.DetectEndMenu},
 		{a.mEdit, lang.T().Tray.OpenConfig},
 		{a.mReload, lang.T().Tray.Reload},
 		{a.mSetup, lang.T().Tray.Setup},
