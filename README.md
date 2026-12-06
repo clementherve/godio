@@ -30,12 +30,59 @@ system          ──► them.wav ──┘
 
 ## Installation
 
-Download the latest [release](https://github.com/clementherve/godio/releases), then:
+### Windows installer
+
+Download `godio-setup.exe` from the latest
+[release](https://github.com/clementherve/godio/releases) and run it. It
+installs for your account only, into `%LOCALAPPDATA%\Programs\godio`, with no
+administrator prompt, and can also start godio with Windows, add it to your
+`PATH` and download whisper.cpp and the models (`godio setup`). Uninstall it
+from **Settings → Apps**; your configuration and recordings are kept unless you
+ask otherwise.
+
+### PowerShell
+
+```powershell
+irm https://raw.githubusercontent.com/clementherve/godio/main/scripts/install.ps1 | iex
+```
+
+Same location as the installer, binaries checked against `SHA256SUMS.txt`.
+Run it again to upgrade. To pass options:
+
+```powershell
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/clementherve/godio/main/scripts/install.ps1))) -NoSetup -NoStartup
+```
+
+`-Version v1.2.3`, `-InstallDir`, `-NoPath`, `-NoStartup`, `-NoSetup`, `-NoLaunch`.
+
+### By hand
+
+Download `godio-windows-amd64.zip`, unzip it somewhere you can write to, then:
 
 ```powershell
 .\godio.exe setup
 .\godio.exe doctor
 ```
+
+### macOS and Linux
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/clementherve/godio/main/scripts/install.sh | sh
+```
+
+This builds godio from source (it needs git, Go and a C compiler), installs
+whisper.cpp with Homebrew when available, and downloads the models.
+**Recording does not work there yet**: system-audio capture relies on WASAPI
+loopback, and meeting detection and notifications are Windows-only.
+`--help` lists the options.
+
+## Settings
+
+**Configuration → Settings…** in the tray (or `godio config ui`) opens a
+settings page in your browser: vault, language, transcription speed, note
+style, automatic stop, meeting detection, retention and updates. Saving it
+reloads the tray. The page is served on `127.0.0.1` only, behind a random token,
+and every setting in it is also a key of `config.toml`.
 
 ## Two binaries
 
@@ -204,7 +251,7 @@ CPU, where memory bandwidth is the limiting factor.
 .\godio.exe purge [--dry-run]    # apply the retention policy
 .\godio.exe write                # append to the daily note
 .\godio.exe process              # all three in one go
-.\godio.exe config [edit]        # show or open the configuration
+.\godio.exe config [edit|ui]     # show, edit or open the settings page
 ```
 
 With no argument these commands act on the most recent session; a session path
