@@ -104,8 +104,29 @@ jobs:
           Compress-Archive -Path dist/godio/* -DestinationPath dist/godio-windows-amd64.zip
           Copy-Item godio.exe, godio-tray.exe dist/
 
+      - name: Build the installer
+        shell: pwsh
+        # A per-user NSIS installer, for people who would rather not unzip
+        # anything. makensis ships with the runner image on some versions only.
+        run: |
+          if (-not (Get-Command makensis -ErrorAction SilentlyContinue)) {
+            $nsis = "${env:ProgramFiles(x86)}\NSIS"
+            if (-not (Test-Path "$nsis\makensis.exe")) { choco install nsis -y --no-progress }
+            $env:Path = "$nsis;$env:Path"
+          }
+          $version = "${{ steps.version.outputs.value }}"
+          # VIProductVersion needs four numbers: v1.2.3 -> 1.2.3.0.
+          $num = "0.0.0.0"
+          if ($version -match '^v?(\d+)\.(\d+)\.(\d+)') { $num = "$($Matches[1]).$($Matches[2]).$($Matches[3]).0" }
+          makensis /V3 "/DVERSION=$version" "/DNUMVERSION=$num" `
+            "/DSRCDIR=$PWD\dist\godio" "/DOUTFILE=$PWD\dist\godio-setup.exe" packaging\nsis\godio.nsi
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Checksums
+        shell: pwsh
+        run: |
           # Checksums, so a download can be verified against the build log.
-          Get-FileHash dist/godio-windows-amd64.zip, dist/godio.exe, dist/godio-tray.exe -Algorithm SHA256 |
+          Get-FileHash dist/godio-windows-amd64.zip, dist/godio-setup.exe, dist/godio.exe, dist/godio-tray.exe -Algorithm SHA256 |
             ForEach-Object { "{0}  {1}" -f $_.Hash.ToLower(), (Split-Path $_.Path -Leaf) } |
             Tee-Object -FilePath dist/SHA256SUMS.txt
 
@@ -114,6 +135,7 @@ jobs:
           name: godio-windows-amd64
           path: |
             dist/godio-windows-amd64.zip
+            dist/godio-setup.exe
             dist/godio.exe
             dist/godio-tray.exe
             dist/SHA256SUMS.txt
@@ -136,7 +158,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          assets=(godio-tray.exe godio.exe godio-windows-amd64.zip SHA256SUMS.txt)
+          assets=(godio-setup.exe godio-tray.exe godio.exe godio-windows-amd64.zip SHA256SUMS.txt)
           gh release create "$GITHUB_REF_NAME" \
             --repo "$GITHUB_REPOSITORY" \
             --title "$GITHUB_REF_NAME" \
