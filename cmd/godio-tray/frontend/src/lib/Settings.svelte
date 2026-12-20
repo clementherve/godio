@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte'
   import ModelPick from './ModelPick.svelte'
   import Select from './Select.svelte'
   import { act, g, message, Service } from './godio.svelte'
@@ -18,15 +19,16 @@
 
   async function load() {
     const x = await Service.Settings()
+    if (dirty) return // something was edited in the meantime
     loaded = x
     saved = { ...(x.Values as Values) }
     v = { ...saved }
   }
-  void load()
-  // config.toml changed elsewhere: follow it, unless that would lose edits.
+  // Follow config.toml when it changes elsewhere, unless that would lose edits.
+  // Only g.boot may trigger this: load writes everything else it reads.
   $effect(() => {
     void g.boot
-    if (loaded && !dirty) void load()
+    untrack(() => { if (!dirty) void load() })
   })
 
   async function save(e: SubmitEvent) {

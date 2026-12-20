@@ -45,10 +45,10 @@
       <h2>{d.name}</h2>
       {#each d.rows as s (s.ID)}
         <button class="row" aria-current={g.selected === s.ID || undefined} onclick={() => (g.selected = s.ID)}>
-          <span class="title">{title(s)}</span>
-          <span class="soft">{s.Title ? time(s.Started) : ''}</span>
+          <span class={["title", { alone: !s.Title }]}>{title(s)}</span>
+          {#if s.Title}<span class="soft end">{time(s.Started)}</span>{/if}
           <span class="soft">{s.Seconds ? duration(s.Seconds) : ''}</span>
-          <span class={["note", { live: g.state.Session === s.ID, todo: s.State !== 'done' }]}>{note(s)}</span>
+          <span class={["note end", { live: g.state.Session === s.ID, todo: s.State !== 'done' }]}>{note(s)}</span>
         </button>
       {/each}
     {:else}
@@ -75,7 +75,8 @@
   .row:hover { background: color-mix(in srgb, var(--pick) 50%, transparent); }
   .row[aria-current] { background: var(--pick); }
   .title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .row > :nth-child(even) { text-align: right; }
+  .end { text-align: right; }
+  .alone { grid-column: 1 / -1; }
   .note { color: var(--soft); }
   .note.todo { color: var(--warn); }
   .note.live { color: var(--live); }
