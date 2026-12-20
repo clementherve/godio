@@ -31,3 +31,7 @@ func ReaddIcons() error { return readdIcons() }
 
 // WaitExit waits for a process to end, at most for limit.
 func WaitExit(pid int, limit time.Duration) { waitExit(pid, limit) }
+
+// QuitOthers asks every other running godio-tray to quit, which lets it save a
+// recording in progress, and waits for them. It reports whether they all went.
+func QuitOthers(limit time.Duration) bool { return quitOthers(limit) }

@@ -12,3 +12,8 @@
 
 # macOS
 .DS_Store
+
+# The window's page: built by `npm run build`, embedded in godio-tray
+/cmd/godio-tray/frontend/node_modules/
+/cmd/godio-tray/frontend/dist/*
+!/cmd/godio-tray/frontend/dist/.gitkeep

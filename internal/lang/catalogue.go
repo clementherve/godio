@@ -90,64 +90,28 @@ type TrayStrings struct {
 	Stop                   string
 	Processing             string
 	Ready                  string
-	TooltipReady           string
 	TooltipPrefix          string
-	TooltipProgressFmt     string
 	MicMenu                string
-	MicTooltip             string
 	OutMenu                string
-	OutTooltip             string
-	DefaultSuffix          string
-	StopToChangeDevice     string
-	ConfigMenu             string
-	PickVault              string
 	PickVaultTitle         string
-	VaultPrefix            string
 	Settings               string
-	SettingsTooltip        string
-	OpenConfig             string
-	Reload                 string
-	Reloaded               string
-	DetectMenu             string
-	DetectTooltip          string
-	DetectOn               string
-	DetectOff              string
 	DetectedTitle          string
 	DetectedBody           string
 	DetectedStart          string
 	DetectedDismiss        string
-	DetectEndMenu          string
-	DetectEndTooltip       string
-	DetectEndOn            string
-	DetectEndOff           string
 	EndedTitle             string
 	EndedBody              string
 	EndedStop              string
 	EndedContinue          string
-	StyleMenu              string
-	StyleTooltip           string
-	StylePrefix            string
 	StyleBullets           string
 	StyleNormal            string
 	StyleDetailed          string
 	StyleELI5              string
-	Setup                  string
-	Update                 string
-	UpdateTooltip          string
-	UpdatePrefix           string
-	Restart                string
-	RestartTooltip         string
 	OpenNote               string
-	OpenFolder             string
 	Quit                   string
-	LevelsFmt              string
-	LevelsTooltipFmt       string
 	SilenceCountdownFmt    string
-	SilenceTooltipFmt      string
 	SilenceTitle           string
 	SilenceBodyFmt         string
-	AutoStoppedPrefix      string
-	OfSilence              string
 	AutoStopTitle          string
 	AutoStopBodyFmt        string
 	NotesAdded             string
@@ -164,12 +128,8 @@ type TrayStrings struct {
 	ProgressMBFmt          string
 	LookingForUpdate       string
 	UpToDatePrefix         string
-	VersionPrefix          string
-	AvailableSuffix        string
 	UpdateAvailableTitle   string
 	UpdateAvailableBodyFmt string
-	GodioPrefix            string
-	InstalledSuffix        string
 	RestartToUsePrefix     string
 	UpdateDoneTitle        string
 	UpdateDoneBodyFmt      string
@@ -177,8 +137,6 @@ type TrayStrings struct {
 	PurgeErrPrefix         string
 	PurgeDoneFmt           string
 	FailedTitle            string
-	FirstRunTitle          string
-	FirstRunBodyFmt        string
 	Recording              string
 	NotesRewritten         string
 }
@@ -282,10 +240,102 @@ type NotesStrings struct {
 	StageExtraction     string
 }
 
-// SettingsStrings covers the settings page the tray and `godio config ui` open in a browser.
+// UIStrings is the text of the window. {name} marks what the page fills in.
+type UIStrings struct {
+	Recordings       string
+	Settings         string
+	Record           string
+	Stop             string
+	Me               string
+	Them             string
+	Search           string
+	NoRecordings     string
+	NoRecordingsHint string
+	NoMatch          string
+	PickOne          string
+	Today            string
+	Yesterday        string
+	MeetingAt        string
+	StateRecording   string
+	StateRecorded    string
+	StateTranscribed string
+	StateWorking     string
+	ActionOne        string
+	ActionsMany      string
+	Notes            string
+	Transcript       string
+	History          string
+	NoNotes          string
+	NoTranscript     string
+	NoHistory        string
+	AudioGone        string
+	Play             string
+	Pause            string
+	Position         string
+	Title            string
+	Rename           string
+	WriteNotes       string
+	RewriteNotes     string
+	RewriteHint      string
+	Retranscribe     string
+	AddToNote        string
+	AddAgainTitle    string
+	AddAgain         string
+	OpenNote         string
+	OpenFolder       string
+	Delete           string
+	DeleteTitle      string
+	DeleteBody       string
+	Cancel           string
+	StageTranscribe  string
+	StageExtract     string
+	StageWrite       string
+	Effort           string
+	EffortDefault    string
+	EffortLow        string
+	EffortMedium     string
+	EffortHigh       string
+	EffortXhigh      string
+	EffortMax        string
+	EffortHint       string
+	ModelHint        string
+	Mic              string
+	Output           string
+	OutputHint       string
+	DeviceDefault    string
+	DeviceMissing    string
+	Autostart        string
+	AutostartBlocked string
+	AutostartUnblock string
+	SecCleanup       string
+	CleanupHint      string
+	CleanupOn        string
+	MaxSize          string
+	MaxSizeHint      string
+	Preview          string
+	CleanNow         string
+	CleanNothing     string
+	WouldFree        string
+	Freed            string
+	InstallModels    string
+	UpdateNow        string
+	UpdateTo         string
+	RestartNow       string
+	OpenConfig       string
+	Unsaved          string
+	Revert           string
+	Days             string
+	Close            string
+	WebViewTitle     string
+	WebViewBody      string
+	TrayOpen         string
+	AutostartTitle   string
+	AutostartBody    string
+}
+
+// SettingsStrings labels the settings, and says what is wrong with them.
 type SettingsStrings struct {
 	Title               string
-	Intro               string
 	Save                string
 	Saved               string
 	ErrorsTitle         string
@@ -298,7 +348,6 @@ type SettingsStrings struct {
 	SecNotes            string
 	SecAudio            string
 	SecMeetings         string
-	SecSessions         string
 	SecUpdate           string
 	Language            string
 	LanguageAuto        string

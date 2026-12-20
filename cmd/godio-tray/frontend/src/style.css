@@ -1,0 +1,74 @@
+/* Ink, paper, and one colour for each side of a conversation. Everything else
+   is neutral so those two can be read at a glance. */
+:root {
+  --paper: #eef1f5;
+  --sheet: #ffffff;
+  --ink: #16293c;
+  --soft: #5a6b7d;
+  --line: #d5dce4;
+  --me: #0b7d70;
+  --them: #6a50c7;
+  --live: #c4322f;
+  --warn: #9a5b00;
+  --pick: #dfe7f0;
+  color-scheme: light;
+  font: 14px/1.45 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  color: var(--ink);
+  background: var(--paper);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #122131;
+    --sheet: #1a2c3f;
+    --ink: #e8eef5;
+    --soft: #9fb0c1;
+    --line: #2f4459;
+    --me: #35c2ae;
+    --them: #a99af5;
+    --live: #f0716c;
+    --warn: #f0b350;
+    --pick: #26405a;
+    color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; }
+html, body, #app { height: 100%; margin: 0; }
+h1, h2, h3, p { margin: 0; }
+h1, h2 { font-family: 'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif; font-weight: 600; }
+button, input, select { font: inherit; color: inherit; }
+button {
+  border: 1px solid var(--line);
+  background: var(--sheet);
+  border-radius: 5px;
+  padding: 5px 12px;
+  cursor: pointer;
+}
+button:hover:not(:disabled) { border-color: var(--soft); }
+button:disabled { opacity: 0.5; cursor: default; }
+button.main { background: var(--ink); color: var(--sheet); border-color: var(--ink); }
+button.danger { color: var(--live); }
+button.danger.main { background: var(--live); border-color: var(--live); color: #fff; }
+button.bare { border-color: transparent; background: none; }
+input:not([type='checkbox']), select {
+  border: 1px solid var(--line);
+  background: var(--sheet);
+  border-radius: 5px;
+  padding: 5px 9px;
+  min-width: 0;
+}
+input[type='checkbox'] { accent-color: var(--me); width: 16px; height: 16px; margin: 0; }
+:focus-visible { outline: 2px solid var(--me); outline-offset: 2px; }
+.soft { color: var(--soft); }
+.error { color: var(--live); }
+dialog {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--sheet);
+  color: var(--ink);
+  padding: 22px 24px;
+  width: min(440px, 90vw);
+}
+dialog::backdrop { background: rgb(10 20 30 / 45%); }
+dialog h2 { font-size: 18px; margin-bottom: 8px; }
+.buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+dialog .buttons { justify-content: flex-end; margin-top: 20px; }

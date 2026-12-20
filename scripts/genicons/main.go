@@ -69,6 +69,7 @@ func main() {
 		write(filepath.Join(out, s.name+".ico"), ico(buf.Bytes()))
 		fmt.Printf("  %s\n", s.name)
 	}
+	writeAppIcon()
 }
 
 func write(path string, data []byte) {

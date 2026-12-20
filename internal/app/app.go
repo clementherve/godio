@@ -97,7 +97,7 @@ type Stages interface {
 // processing run to end.
 var ErrBusy = errors.New("busy")
 
-// Busy is ErrBusy in the user's language.
+// busyError is ErrBusy in the user's language.
 type busyError struct{}
 
 func (busyError) Error() string   { return lang.T().Tray.Busy }
@@ -306,6 +306,9 @@ func (c *Controller) end(status string, err error) {
 func (c *Controller) report(status string, failed bool) {
 	c.update(func(s *State) { s.Status, s.Failed = status, failed })
 }
+
+// Report shows an error from an action the user took elsewhere.
+func (c *Controller) Report(err error) { c.report(err.Error(), true) }
 
 func (c *Controller) progress(stage string, percent int) {
 	c.update(func(s *State) { s.Status, s.Percent = stage, percent })

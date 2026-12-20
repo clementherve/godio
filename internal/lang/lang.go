@@ -35,6 +35,7 @@ type Strings struct {
 	Err      ErrStrings
 	Notes    NotesStrings
 	Settings SettingsStrings
+	UI       UIStrings
 }
 
 // current holds the catalogue in use. One language per process, set once at

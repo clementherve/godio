@@ -2,7 +2,8 @@ package shell
 
 import (
 	"errors"
-	"syscall"
+	"path/filepath"
+	"strings"
 	"time"
 	"unsafe"
 
@@ -43,22 +44,70 @@ func readdIcons() error {
 		return err
 	}
 	self := windows.GetCurrentProcessId()
-	// Other Wails applications have a window of the same title.
+	found := false
+	eachMain(func(hwnd uintptr, pid uint32) {
+		if pid == self {
+			found = true
+			_, _, _ = postMessage.Call(hwnd, msg, 0, 0)
+		}
+	})
+	if !found {
+		return errors.New("main window not found")
+	}
+	return nil
+}
+
+// eachMain visits the main window of every Wails application, ours included.
+func eachMain(fn func(hwnd uintptr, pid uint32)) {
 	for hwnd := uintptr(0); ; {
 		hwnd, _, _ = findWindowEx.Call(0, hwnd, 0, utf16(mainWindow))
 		if hwnd == 0 {
-			return errors.New("main window not found")
+			return
 		}
 		var pid uint32
 		_, _ = windows.GetWindowThreadProcessId(windows.HWND(hwnd), &pid)
-		if pid != self {
-			continue
-		}
-		if ok, _, err := postMessage.Call(hwnd, msg, 0, 0); ok == 0 {
-			return err
-		}
-		return nil
+		fn(hwnd, pid)
 	}
+}
+
+func quitOthers(limit time.Duration) bool {
+	const wmClose = 0x0010
+	self := windows.GetCurrentProcessId()
+	var procs []windows.Handle
+	eachMain(func(hwnd uintptr, pid uint32) {
+		if pid == self {
+			return
+		}
+		h, err := windows.OpenProcess(windows.SYNCHRONIZE|windows.PROCESS_QUERY_LIMITED_INFORMATION, false, pid)
+		if err != nil {
+			return
+		}
+		if !strings.EqualFold(filepath.Base(imageName(h)), "godio-tray.exe") {
+			windows.CloseHandle(h)
+			return
+		}
+		_, _, _ = postMessage.Call(hwnd, wmClose, 0, 0)
+		procs = append(procs, h)
+	})
+	gone := true
+	end := time.Now().Add(limit)
+	for _, h := range procs {
+		left := max(time.Until(end), 0)
+		if ev, _ := windows.WaitForSingleObject(h, uint32(left.Milliseconds())); ev != windows.WAIT_OBJECT_0 {
+			gone = false
+		}
+		windows.CloseHandle(h)
+	}
+	return gone
+}
+
+func imageName(h windows.Handle) string {
+	buf := make([]uint16, windows.MAX_LONG_PATH)
+	n := uint32(len(buf))
+	if err := windows.QueryFullProcessImageName(h, 0, &buf[0], &n); err != nil {
+		return ""
+	}
+	return windows.UTF16ToString(buf[:n])
 }
 
 // webViewClient is the id of the WebView2 runtime in Microsoft's updater:
@@ -93,5 +142,5 @@ func waitExit(pid int, limit time.Duration) {
 		return // already gone
 	}
 	defer windows.CloseHandle(h)
-	_, _ = syscall.WaitForSingleObject(syscall.Handle(h), uint32(limit.Milliseconds()))
+	_, _ = windows.WaitForSingleObject(h, uint32(limit.Milliseconds()))
 }
