@@ -4,6 +4,44 @@ All notable changes to godio. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.7.0] - Unreleased
+
+### Added
+
+- **A real window** for recordings and settings, opened from the icon near the
+  clock. It lists and searches the recordings, plays them with a view of who
+  spoke when, renames, deletes and processes them again.
+- **Model and effort**: choose Haiku, Sonnet or Opus (`claude.model`) and how
+  hard it thinks (`claude.effort`), in the settings, for one recording, or with
+  `godio extract --model --effort`.
+- **Automatic cleanup** in the settings, off by default, with a preview.
+  `sessions.max_size_gb` drops the oldest audio above a total size. The policy
+  now also applies at startup and every 24 hours.
+- **Starts with Windows by itself**, without a shortcut or a setting to find.
+  Turning it off is remembered.
+- An index of the recordings in SQLite (`godio.db`), rebuilt from the session
+  folders when needed.
+- The installers add Microsoft WebView2 when it is missing. `godio-setup.exe`
+  accepts `/S` with `/NOSETUP` for an install without downloads.
+
+### Changed
+
+- The tray menu is down to the essentials; everything else is in the window,
+  which replaces the settings page in the browser.
+- The default model is `haiku`, which follows the latest version, instead of a
+  pinned one. A model id you set yourself is kept.
+- Installing or updating asks godio to save the recording in progress and quit,
+  instead of ending it.
+- Building from source needs Go 1.26 and Node.js.
+
+### Fixed
+
+- The blank space in the notification area after signing in to Windows: godio
+  waits for the taskbar, registers its icon complete, and puts it back if it
+  goes missing.
+- A recording interrupted by a crash or a power cut is recovered at the next
+  start.
+
 ## [0.6.0] - 2026-12-06
 
 ### Added

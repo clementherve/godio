@@ -17,7 +17,7 @@ Record reunions and transcribe them using Whisper then interpret them using clau
 
 ```
 micro           ──► me.wav   ──┐
-                               ├──► transcription ──► Claude (Haiku) ──► daily note
+                               ├──► transcription ──► Claude ──► daily note
 system          ──► them.wav ──┘
 ```
 
@@ -26,7 +26,7 @@ system          ──► them.wav ──┘
 - Windows 10 1703 or more recent (event-driven WASAPI loopback requires it)
 - [Claude Code](https://claude.com/claude-code) in the `PATH`
 - Obsidian Vault
-- To build from source: Go 1.25+ and a C compiler for Malgo (cgo)
+- To build from source: Go 1.26+, Node.js 22+ and a C compiler for Malgo (cgo)
 
 ## Installation
 
@@ -70,30 +70,50 @@ Download `godio-windows-amd64.zip`, unzip it somewhere you can write to, then:
 curl -fsSL https://raw.githubusercontent.com/clementherve/godio/main/scripts/install.sh | sh
 ```
 
-This builds godio from source (it needs git, Go and a C compiler), installs
+This builds godio from source (it needs git, Go, a C compiler and, on macOS,
+Node.js; on Linux only the command line is built), installs
 whisper.cpp with Homebrew when available, and downloads the models.
 **Recording does not work there yet**: system-audio capture relies on WASAPI
 loopback, and meeting detection and notifications are Windows-only.
 `--help` lists the options.
 
-## Settings
+## The window
 
-**Configuration → Settings…** in the tray (or `godio config ui`) opens a
-settings page in your browser: vault, language, transcription speed, note
-style, automatic stop, meeting detection, retention and updates. Saving it
-reloads the tray. The page is served on `127.0.0.1` only, behind a random token,
-and every setting in it is also a key of `config.toml`.
+Click the icon near the clock to open it.
+
+**Recordings** lists every meeting, searches their titles, notes and
+transcripts, and shows who spoke when. From there you can play a recording (one
+side or both), rename or delete it, and write its notes again with another
+model, effort or style. Rewriting the notes leaves your Obsidian note alone;
+**Add to note** appends them to it.
+
+**Settings** holds everything below, the audio devices, the automatic cleanup
+and starting with Windows. `godio config ui` opens it too. Every setting except
+starting with Windows is also a key of `config.toml`.
+
+The window needs Microsoft WebView2, which Windows 11 includes and the
+installers add when it is missing. Without it godio still records.
+
+## Starting with Windows
+
+godio starts when you sign in, in the notification area and without a window.
+It turns this on by itself the first time it runs and tells you so; turn it off
+in the settings or in **Windows Settings → Apps → Startup**. It stays off after
+an update.
+
+If the icon is missing or blank, `%LOCALAPPDATA%\godio\tray.log` says what
+happened at startup.
 
 ## Two binaries
 
 | Binary               | Role                                                         |
 | -------------------- | ------------------------------------------------------------ |
-| **`godio-tray.exe`** | the notification-area icon                                   |
+| **`godio-tray.exe`** | the application: the icon and its window                     |
 | `godio.exe`          | the command line: `setup`, `doctor`, `record`, `transcribe`… |
 
 `godio-tray.exe` is built into the Windows GUI subsystem: it never opens a
 console window, and it **survives the terminal it was launched from being
-closed**. That is the one to pin, or to put in your startup folder.
+closed**. That is the one to pin.
 
 `godio.exe` stays a console application so that its commands can print
 something.
@@ -161,8 +181,7 @@ end_delay  = "10s"
 
 End detection only applies to a recording during which another application
 was heard on the microphone: a recording started by hand for a meeting in a
-room is never prompted. Both are toggled from **Configuration** in the tray,
-and the silence-based automatic stop above still applies if nobody answers.
+room is never prompted. Both are toggled in the settings, and the silence-based automatic stop above still applies if nobody answers.
 
 ## Language
 
@@ -178,8 +197,20 @@ language the meeting was actually held in — because the vault, the names and
 the jargon in it are that language whatever the menus say. A French meeting
 read on an English interface still produces French notes.
 
-Changing `language` and clicking **Recharger** in the tray relabels the menu
-without restarting.
+Changing it in the settings applies at once.
+
+## Model and effort
+
+```toml
+[claude]
+model   = "haiku"   # haiku | sonnet | opus, or a full model id
+effort  = ""        # "" = the model's default | low | medium | high | xhigh | max
+timeout = "5m"
+```
+
+`haiku`, `sonnet` and `opus` follow the latest version of each. More effort
+gives more thorough notes, but slower and more expensive ones: raise `timeout`
+with it. For one run: `godio extract --model opus --effort high`.
 
 ## Note style
 
@@ -198,7 +229,7 @@ style = "normal"   # bullets | normal | detailed | eli5
 | `detailed` | 8 to 15 points with sub-points: the figures, the reasons, the open questions |
 | `eli5`     | written for someone outside the subject; every acronym explained once        |
 
-Pick it from the tray (**Configuration → Style des notes**), or per run:
+Pick it in the settings, or per run:
 
 ```powershell
 .\godio.exe extract --style eli5              # the last meeting, re-read
@@ -251,7 +282,7 @@ CPU, where memory bandwidth is the limiting factor.
 .\godio.exe purge [--dry-run]    # apply the retention policy
 .\godio.exe write                # append to the daily note
 .\godio.exe process              # all three in one go
-.\godio.exe config [edit|ui]     # show, edit or open the settings page
+.\godio.exe config [edit|ui]     # show, edit or open the settings
 ```
 
 With no argument these commands act on the most recent session; a session path
@@ -269,22 +300,27 @@ lists the commands and `godio <command> --help` details one of them.
 | └ `transcript.txt`                      | the merged, speaker-labelled transcript |
 | └ `notes.md`                            | the notes produced by Claude            |
 | └ `session.json`                        | timestamp, devices, per-track offsets   |
+| `%LOCALAPPDATA%\godio\godio.db`         | index of the sessions, rebuilt if lost  |
+| `%LOCALAPPDATA%\godio\tray.log`         | what the application did                |
 
 ### Retention
 
-Recordings are kept forever by default. Two settings change that, and they are
+Recordings are kept forever by default. Three settings change that, and they are
 separate because the costs are:
 
 ```toml
 [sessions]
 keep_audio_days = 0   # drop me.wav / them.wav after N days (0 = never)
 keep_days       = 0   # delete the whole session folder after N days (0 = never)
+max_size_gb     = 0   # drop the oldest audio above this total size (0 = no limit)
 ```
 
 The WAV pair is about **115 MB per hour**; the transcript and the notes are a
 few kilobytes.
-s
-The tray applies the policy after each meeting it finishes. By hand:
+
+The policy is applied at startup, every 24 hours and after each meeting, never
+during one. A recording without notes is never deleted. The settings show what
+would go before you save. By hand:
 
 ```powershell
 .\godio.exe purge --dry-run                     # what the config would delete
@@ -297,5 +333,11 @@ The tray applies the policy after each meeting it finishes. By hand:
 ```bash
 go test ./...                 # the pure logic is testable off Windows
 go run ./scripts/genicons     # regenerate the icons
+
+cd cmd/godio-tray
+wails3 generate bindings -ts -d frontend/bindings   # after changing internal/gui
+cd frontend && npm ci && npm run build              # the window's page
+cd ../../..
+go build -tags production -ldflags "-H windowsgui" ./cmd/godio-tray
 go run ./scripts/checkpe godio.exe console godio-tray.exe gui
 ```
