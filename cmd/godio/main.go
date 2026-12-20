@@ -24,7 +24,6 @@ import (
 	"github.com/clementherve/godio/internal/lang"
 	"github.com/clementherve/godio/internal/pipeline"
 	"github.com/clementherve/godio/internal/selfupdate"
-	"github.com/clementherve/godio/internal/settings"
 )
 
 // version is stamped at build time by the CI workflow:
@@ -99,7 +98,7 @@ func newApp() *cli.Command {
 				Name:  "run",
 				Usage: lang.T().CLI.UsageRun,
 				Action: func(context.Context, *cli.Command) error {
-					return cmdRun()
+					return launchTray()
 				},
 			},
 			{
@@ -131,9 +130,9 @@ func newApp() *cli.Command {
 				},
 			},
 			stageCommand("transcribe", lang.T().CLI.UsageTranscribe),
-			stageCommand("extract", lang.T().CLI.UsageExtract, styleFlag()),
+			stageCommand("extract", lang.T().CLI.UsageExtract, claudeFlags()...),
 			stageCommand("write", lang.T().CLI.UsageWrite),
-			stageCommand("process", lang.T().CLI.UsageProcess, styleFlag()),
+			stageCommand("process", lang.T().CLI.UsageProcess, claudeFlags()...),
 			{
 				Name:      "purge",
 				Usage:     lang.T().CLI.UsagePurge,
@@ -188,8 +187,8 @@ func newApp() *cli.Command {
 					{
 						Name:  "ui",
 						Usage: lang.T().CLI.UsageConfigUI,
-						Action: func(ctx context.Context, _ *cli.Command) error {
-							return cmdConfigUI(ctx)
+						Action: func(context.Context, *cli.Command) error {
+							return launchTray("--settings")
 						},
 					},
 				},
@@ -263,7 +262,9 @@ func stageCommand(stage, usage string, flags ...cli.Flag) *cli.Command {
 		ArgsUsage: "[session]",
 		Flags:     append([]cli.Flag{dayFlag()}, flags...),
 		Action: func(ctx context.Context, cmd *cli.Command) error {
-			return cmdStage(ctx, stage, cmd.Args().First(), cmd.String("style"), cmd.String("day"))
+			return cmdStage(ctx, stage, cmd.Args().First(), cmd.String("day"), claudeOverride{
+				style: cmd.String("style"), model: cmd.String("model"), effort: cmd.String("effort"),
+			})
 		},
 	}
 }
@@ -287,6 +288,52 @@ func styleFlag() cli.Flag {
 		Name:  "style",
 		Usage: lang.T().CLI.UsageStylePrefix + strings.Join(assets.Styles, " | ") + lang.T().CLI.UsageStyleSuffix,
 	}
+}
+
+// claudeFlags are the settings worth changing for one run: the transcript is
+// kept, so the notes can be written again by another model at another effort.
+func claudeFlags() []cli.Flag {
+	return []cli.Flag{
+		styleFlag(),
+		&cli.StringFlag{
+			Name:  "model",
+			Usage: lang.T().CLI.UsageModelPrefix + strings.Join(config.Models, " | "),
+		},
+		&cli.StringFlag{
+			Name:  "effort",
+			Usage: lang.T().CLI.UsageEffortPrefix + strings.Join(config.Efforts, " | "),
+		},
+	}
+}
+
+// claudeOverride holds what those flags said; empty means "as configured".
+type claudeOverride struct{ style, model, effort string }
+
+// apply checks and copies the overrides into cfg.
+//
+// A bad value in config.toml falls back silently; a bad flag is a typo the
+// user is standing right there to fix, so say so instead of quietly producing
+// something else.
+func (o claudeOverride) apply(cfg *config.Config) error {
+	if o.style != "" {
+		if !assets.ValidStyle(o.style) {
+			return fmt.Errorf(lang.T().Err.UnknownStyleFmt, o.style, strings.Join(assets.Styles, ", "))
+		}
+		cfg.Claude.Style = o.style
+	}
+	if o.model != "" {
+		if !config.ValidModel(o.model) {
+			return fmt.Errorf(lang.T().Settings.BadChoiceFmt, "--model", o.model)
+		}
+		cfg.Claude.Model = o.model
+	}
+	if o.effort != "" {
+		if !config.ValidEffort(o.effort) {
+			return fmt.Errorf(lang.T().Settings.BadChoiceFmt, "--effort", o.effort)
+		}
+		cfg.Claude.Effort = o.effort
+	}
+	return nil
 }
 
 // cmdUpdate replaces godio's binaries with the latest release.
@@ -394,37 +441,6 @@ func cmdConfigEdit() error {
 		return err
 	}
 	return openInEditor(path)
-}
-
-// cmdConfigUI serves the settings page and opens it, until Ctrl+C.
-func cmdConfigUI(ctx context.Context) error {
-	if _, err := load(); err != nil {
-		return err
-	}
-	srv, err := settings.Start(nil)
-	if err != nil {
-		return err
-	}
-	defer srv.Close()
-	fmt.Printf(lang.T().CLI.ConfigUIFmt, srv.URL())
-	openBrowser(srv.URL())
-	<-ctx.Done()
-	return nil
-}
-
-// openBrowser opens a URL in the default browser. Failing is not an error:
-// the URL has been printed and can be opened by hand.
-func openBrowser(url string) {
-	var cmd *exec.Cmd
-	switch runtime.GOOS {
-	case "windows":
-		cmd = exec.Command("rundll32", "url.dll,FileProtocolHandler", url)
-	case "darwin":
-		cmd = exec.Command("open", url)
-	default:
-		cmd = exec.Command("xdg-open", url)
-	}
-	_ = cmd.Start()
 }
 
 func cmdConfigShow() error {
@@ -536,6 +552,9 @@ func cmdDoctor() error {
 	fmt.Println(lang.T().Doctor.HeadingClaude)
 	report("claude", claudecli.Runner{Executable: cfg.Claude.Executable}.Check())
 	fmt.Printf(lang.T().Doctor.ModelFmt, cfg.Claude.Model)
+	if cfg.Claude.Effort != "" {
+		fmt.Printf(lang.T().Doctor.EffortFmt, cfg.Claude.Effort)
+	}
 	fmt.Printf(lang.T().Doctor.StyleFmt, cfg.Claude.Style)
 
 	fmt.Println(lang.T().Doctor.HeadingSessions)
@@ -544,6 +563,10 @@ func cmdDoctor() error {
 	}
 	fmt.Printf(lang.T().Doctor.RetentionAudioFmt, retentionLine(cfg.Sessions.KeepAudioDays, lang.T().Doctor.KeptMasc))
 	fmt.Printf(lang.T().Doctor.RetentionSessionsFmt, retentionLine(cfg.Sessions.KeepDays, lang.T().Doctor.KeptFem))
+
+	if gb := cfg.Sessions.MaxSizeGB; gb > 0 {
+		fmt.Printf(lang.T().Doctor.MaxSizeFmt, gb)
+	}
 
 	fmt.Println(lang.T().Doctor.HeadingAudio)
 	if d := cfg.Audio.AutoStop.Duration; d > 0 {
@@ -865,19 +888,13 @@ func startRecording(cfg config.Config) (*audio.Recorder, *pipeline.Session, erro
 	return rec, sess, nil
 }
 
-func cmdStage(ctx context.Context, stage, session, style, day string) error {
+func cmdStage(ctx context.Context, stage, session, day string, o claudeOverride) error {
 	cfg, err := load()
 	if err != nil {
 		return err
 	}
-	// A bad style in config.toml falls back silently; a bad --style is a typo
-	// the user is standing right there to fix, so say so instead of quietly
-	// producing notes in another style.
-	if style != "" {
-		if !assets.ValidStyle(style) {
-			return fmt.Errorf(lang.T().Err.UnknownStyleFmt, style, strings.Join(assets.Styles, ", "))
-		}
-		cfg.Claude.Style = style
+	if err := o.apply(&cfg); err != nil {
+		return err
 	}
 
 	sessions, err := resolveSessions(session, day)

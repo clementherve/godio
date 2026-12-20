@@ -21,16 +21,20 @@ type Retention struct {
 	// Session is how long the whole folder is kept, transcript and notes
 	// included.
 	Session time.Duration
+	// MaxBytes caps the total size of the sessions. Past it, audio goes
+	// first-recorded first until the total fits.
+	MaxBytes int64
 }
 
 // Enabled reports whether anything would ever be deleted.
-func (r Retention) Enabled() bool { return r.Audio > 0 || r.Session > 0 }
+func (r Retention) Enabled() bool { return r.Audio > 0 || r.Session > 0 || r.MaxBytes > 0 }
 
 // Retention returns the configured policy.
 func (p Pipeline) Retention() Retention {
 	return Retention{
-		Audio:   config.Days(p.Cfg.Sessions.KeepAudioDays),
-		Session: config.Days(p.Cfg.Sessions.KeepDays),
+		Audio:    config.Days(p.Cfg.Sessions.KeepAudioDays),
+		Session:  config.Days(p.Cfg.Sessions.KeepDays),
+		MaxBytes: int64(max(p.Cfg.Sessions.MaxSizeGB, 0)) << 30,
 	}
 }
 
@@ -72,6 +76,11 @@ func Purge(root string, r Retention, now time.Time, dryRun bool) (Purged, error)
 		return out, err
 	}
 
+	// What is left after the age rules, for the size cap below. ReadDir sorts
+	// by name, so trimmable is already oldest first.
+	var total int64
+	var trimmable []string
+
 	for _, e := range ents {
 		if !e.IsDir() {
 			continue
@@ -88,6 +97,13 @@ func Purge(root string, r Retention, now time.Time, dryRun bool) (Purged, error)
 		if _, err := os.Stat(filepath.Join(dir, "notes.md")); err != nil {
 			if r.Session > 0 && age > r.Session {
 				out.Kept++
+			}
+			if r.MaxBytes > 0 {
+				size, err := dirSize(dir)
+				if err != nil {
+					return out, err
+				}
+				total += size
 			}
 			continue
 		}
@@ -107,6 +123,12 @@ func Purge(root string, r Retention, now time.Time, dryRun bool) (Purged, error)
 			continue
 		}
 
+		var size int64
+		if r.MaxBytes > 0 {
+			if size, err = dirSize(dir); err != nil {
+				return out, err
+			}
+		}
 		if r.Audio > 0 && age > r.Audio {
 			freed, err := removeTracks(dir, dryRun)
 			if err != nil {
@@ -115,7 +137,29 @@ func Purge(root string, r Retention, now time.Time, dryRun bool) (Purged, error)
 			if freed > 0 {
 				out.Audio = append(out.Audio, e.Name())
 				out.Bytes += freed
+				size -= freed
 			}
+		} else {
+			trimmable = append(trimmable, e.Name())
+		}
+		total += size
+	}
+
+	if r.MaxBytes <= 0 {
+		return out, nil
+	}
+	for _, name := range trimmable {
+		if total <= r.MaxBytes {
+			break
+		}
+		freed, err := removeTracks(filepath.Join(root, name), dryRun)
+		if err != nil {
+			return out, err
+		}
+		if freed > 0 {
+			out.Audio = append(out.Audio, name)
+			out.Bytes += freed
+			total -= freed
 		}
 	}
 	return out, nil

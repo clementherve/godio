@@ -121,6 +121,7 @@ func (p Pipeline) Extract(ctx context.Context, s *Session) (string, error) {
 	r := claudecli.Runner{
 		Executable: p.Cfg.Claude.Executable,
 		Model:      p.Cfg.Claude.Model,
+		Effort:     p.Cfg.Claude.Effort,
 		Timeout:    p.Cfg.Claude.Timeout.Duration,
 	}
 

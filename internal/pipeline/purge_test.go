@@ -118,3 +118,52 @@ func TestPurgeDisabled(t *testing.T) {
 		t.Error("the zero Retention deleted something; zero must mean forever")
 	}
 }
+
+// TestPurgeMaxSize checks the size cap: oldest processed audio first, only as
+// much as needed, never the text, and never an unprocessed recording.
+func TestPurgeMaxSize(t *testing.T) {
+	root := t.TempDir()
+	mk := func(name string, notes bool) {
+		dir := filepath.Join(root, name)
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		for _, f := range []string{"me.wav", "them.wav"} {
+			if err := os.WriteFile(filepath.Join(dir, f), make([]byte, 500), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if notes {
+			if err := os.WriteFile(filepath.Join(dir, "notes.md"), []byte("n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	mk("2026-01-01_100000", false) // oldest, but never processed
+	mk("2026-01-02_100000", true)
+	mk("2026-01-03_100000", true)
+	mk("2026-01-04_100000", true)
+	now := time.Date(2026, 1, 5, 0, 0, 0, 0, time.Local)
+
+	for _, dry := range []bool{true, false} {
+		res, err := Purge(root, Retention{MaxBytes: 2500}, now, dry)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(res.Audio) != 2 || res.Audio[0] != "2026-01-02_100000" || res.Audio[1] != "2026-01-03_100000" {
+			t.Fatalf("dry=%v: audio removed from %v", dry, res.Audio)
+		}
+		if res.Bytes != 2000 || len(res.Sessions) != 0 {
+			t.Errorf("dry=%v: %+v", dry, res)
+		}
+	}
+	for name, want := range map[string]bool{
+		"2026-01-01_100000/me.wav": true, "2026-01-02_100000/me.wav": false,
+		"2026-01-02_100000/notes.md": true, "2026-01-04_100000/me.wav": true,
+	} {
+		_, err := os.Stat(filepath.Join(root, name))
+		if (err == nil) != want {
+			t.Errorf("%s exists = %v, want %v", name, err == nil, want)
+		}
+	}
+}

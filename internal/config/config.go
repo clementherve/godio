@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 
@@ -61,6 +62,9 @@ type Sessions struct {
 	KeepAudioDays int `toml:"keep_audio_days"`
 	// KeepDays deletes the whole session folder after this many days.
 	KeepDays int `toml:"keep_days"`
+	// MaxSizeGB caps what all the sessions take on disk. Past it, the audio of
+	// the oldest processed sessions goes first.
+	MaxSizeGB int `toml:"max_size_gb"`
 }
 
 // Days turns a day count into a duration, treating anything negative as off.
@@ -153,15 +157,41 @@ func (w Whisper) Decoding() []string {
 
 // Claude configures the headless Claude Code invocation.
 type Claude struct {
-	Executable string   `toml:"executable"`
-	Model      string   `toml:"model"`
-	Timeout    Duration `toml:"timeout"`
+	Executable string `toml:"executable"`
+	// Model is "haiku", "sonnet" or "opus" — aliases the claude CLI resolves to
+	// the latest model of that family — or a full model id to pin one.
+	Model string `toml:"model"`
+	// Effort is how hard the model thinks: one of Efforts, or empty to leave
+	// the choice to the model's own default.
+	Effort  string   `toml:"effort"`
+	Timeout Duration `toml:"timeout"`
 	// Style is how the notes are written: "bullets", "normal", "detailed" or
 	// "eli5". It changes the prompt, never the four sections the notes are
 	// made of, so a style can be changed and `godio extract` re-run on an old
 	// session without anything downstream noticing.
 	Style string `toml:"style"`
 }
+
+// Models lists the model families the interface offers, cheapest first.
+var Models = []string{"haiku", "sonnet", "opus"}
+
+// Efforts lists the effort levels, from the quickest to the most thorough.
+var Efforts = []string{"low", "medium", "high", "xhigh", "max"}
+
+// ModelFamily names the family a model belongs to, so a full id written by an
+// earlier version ("claude-haiku-5-5") still lands on the right choice. It
+// returns "" for a model of none of them.
+func ModelFamily(model string) string {
+	for _, f := range Models {
+		if strings.Contains(strings.ToLower(model), f) {
+			return f
+		}
+	}
+	return ""
+}
+
+// ValidEffort reports whether s is an effort level; empty means "default".
+func ValidEffort(s string) bool { return s == "" || slices.Contains(Efforts, s) }
 
 // Duration wraps time.Duration so TOML can carry it as "10s".
 type Duration struct{ time.Duration }
@@ -214,7 +244,7 @@ func Default() Config {
 		},
 		Claude: Claude{
 			Executable: "claude",
-			Model:      "claude-haiku-5-5",
+			Model:      "haiku",
 			Timeout:    Duration{5 * time.Minute},
 			Style:      assets.StyleNormal,
 		},
@@ -293,6 +323,8 @@ const headerFR = `# Configuration de godio.
 #   whisper.backend  auto | cuda | cpu            (auto = CUDA si GPU NVIDIA)
 #   whisper.threads  0 = un par coeur physique
 #
+#   claude.model     haiku | sonnet | opus   (ou un identifiant complet)
+#   claude.effort    low | medium | high | xhigh | max   ("" = défaut du modèle)
 #   claude.style     bullets | normal | detailed | eli5
 #                    (densité et ton des notes produites par Claude)
 #
@@ -301,6 +333,8 @@ const headerFR = `# Configuration de godio.
 #   sessions.keep_days        supprime tout le dossier de session après N jours
 #                             (0 = jamais). Une réunion sans notes.md n'est
 #                             jamais supprimée.
+#   sessions.max_size_gb      au-delà, supprime l'audio le plus ancien
+#                             (0 = sans limite)
 #
 #   update.check_on_start  la zone de notification vérifie au démarrage s'il
 #                          existe une version plus récente (ne l'installe pas)
@@ -332,6 +366,8 @@ const headerEN = `# godio configuration.
 #   whisper.backend  auto | cuda | cpu            (auto = CUDA when an NVIDIA GPU is present)
 #   whisper.threads  0 = one per physical core
 #
+#   claude.model     haiku | sonnet | opus   (or a full model id)
+#   claude.effort    low | medium | high | xhigh | max   ("" = model default)
 #   claude.style     bullets | normal | detailed | eli5
 #                    (how dense and how plain the notes Claude writes are)
 #
@@ -340,6 +376,8 @@ const headerEN = `# godio configuration.
 #   sessions.keep_days        delete the whole session folder after N days
 #                             (0 = never). A meeting with no notes.md is never
 #                             deleted.
+#   sessions.max_size_gb      past this, the oldest audio is deleted
+#                             (0 = no limit)
 #
 #   update.check_on_start  the tray checks at launch whether a newer version
 #                          exists (it never installs it)
@@ -473,6 +511,9 @@ func (c *Config) normalise() {
 	if c.Claude.Timeout.Duration <= 0 {
 		c.Claude.Timeout = d.Claude.Timeout
 	}
+	if !ValidEffort(c.Claude.Effort) {
+		c.Claude.Effort = ""
+	}
 	if !assets.ValidStyle(c.Claude.Style) {
 		c.Claude.Style = d.Claude.Style
 	}
@@ -483,6 +524,9 @@ func (c *Config) normalise() {
 	}
 	if c.Sessions.KeepDays < 0 {
 		c.Sessions.KeepDays = 0
+	}
+	if c.Sessions.MaxSizeGB < 0 {
+		c.Sessions.MaxSizeGB = 0
 	}
 }
 

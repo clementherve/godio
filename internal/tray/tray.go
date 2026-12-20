@@ -24,7 +24,6 @@ import (
 	"github.com/clementherve/godio/internal/pipeline"
 	"github.com/clementherve/godio/internal/proc"
 	"github.com/clementherve/godio/internal/selfupdate"
-	"github.com/clementherve/godio/internal/settings"
 	"github.com/clementherve/godio/internal/winui"
 )
 
@@ -64,10 +63,6 @@ type App struct {
 	mRestart  *systray.MenuItem
 
 	styleItems []*styleItem
-
-	// settings is the settings page, started on first use and kept for the
-	// life of the tray so a second click reopens the same address.
-	settings *settings.Server
 
 	notifier notify.Notifier
 
@@ -149,9 +144,6 @@ func (a *App) onExit() {
 	}
 	if a.actx != nil {
 		a.actx.Close()
-	}
-	if a.settings != nil {
-		_ = a.settings.Close()
 	}
 }
 
@@ -272,7 +264,7 @@ func (a *App) loop() {
 	}
 
 	watch(a.mToggle, a.toggle)
-	watch(a.mSettings, a.openSettings)
+	watch(a.mSettings, a.editConfig)
 	watch(a.mVault, a.chooseVault)
 	watch(a.mDetect, a.toggleDetect)
 	watch(a.mEnd, a.toggleDetectEnd)
@@ -914,20 +906,6 @@ func (a *App) chooseVault() {
 		msg := lang.T().Tray.VaultPrefix + filepath.Base(path)
 		a.post(func() { a.mStatus.SetTitle(msg) })
 	}()
-}
-
-// openSettings opens the settings page in the default browser. Saving there
-// reloads the tray's configuration, exactly as « Recharger » does.
-func (a *App) openSettings() {
-	if a.settings == nil {
-		srv, err := settings.Start(func(config.Config) { a.post(a.reloadConfig) })
-		if err != nil {
-			a.fail(err)
-			return
-		}
-		a.settings = srv
-	}
-	open(a.settings.URL())
 }
 
 func (a *App) editConfig() {

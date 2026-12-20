@@ -1,24 +1,37 @@
 package main
 
 import (
+	"errors"
 	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
 
 	"github.com/clementherve/godio/internal/lang"
-	"github.com/clementherve/godio/internal/tray"
 )
 
-// cmdRun starts the tray from the console binary.
+// launchTray starts godio-tray, which lives beside this binary, and returns
+// without waiting for it. When godio is already running, the new process only
+// asks the first one to act on the arguments, then exits.
 //
-// This is the debugging path: it keeps a console attached so startup errors and
-// log output are visible. Normal use is godio-tray.exe, which has no console and
-// survives the terminal closing.
-func cmdRun() error {
-	cfg, err := load()
+// The graphical application is a separate binary on purpose: linking it here
+// would give the command line a dependency on a web view it never shows.
+func launchTray(args ...string) error {
+	exe, err := os.Executable()
 	if err != nil {
 		return err
 	}
-	if err := cfg.Validate(); err != nil {
-		return fmt.Errorf(lang.T().Err.SetupFirstFmt, err)
+	if resolved, err := filepath.EvalSymlinks(exe); err == nil {
+		exe = resolved
 	}
-	return tray.Run(cfg, version)
+	name := "godio-tray"
+	if runtime.GOOS == "windows" {
+		name += ".exe"
+	}
+	path := filepath.Join(filepath.Dir(exe), name)
+	if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf(lang.T().Err.TrayMissingFmt, path)
+	}
+	return exec.Command(path, args...).Start()
 }

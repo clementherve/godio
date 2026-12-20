@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/clementherve/godio/internal/lang"
 	"github.com/clementherve/godio/internal/proc"
 )
 
@@ -17,7 +18,10 @@ import (
 type Runner struct {
 	Executable string
 	Model      string
-	Timeout    time.Duration
+	// Effort is passed as --effort; empty leaves the model's own default, and
+	// also keeps godio working with a claude CLI too old to know the flag.
+	Effort  string
+	Timeout time.Duration
 }
 
 // ErrNotInstalled reports that the claude executable could not be found.
@@ -30,6 +34,18 @@ func (r Runner) Check() error {
 		return fmt.Errorf("%w (looked for %q)", ErrNotInstalled, r.Executable)
 	}
 	return nil
+}
+
+// args builds the claude command line.
+func (r Runner) args(prompt string) []string {
+	args := []string{"-p", prompt, "--output-format", "text"}
+	if r.Model != "" {
+		args = append(args, "--model", r.Model)
+	}
+	if r.Effort != "" {
+		args = append(args, "--effort", r.Effort)
+	}
+	return args
 }
 
 // Extract feeds the transcript to Claude on stdin and returns the Markdown notes.
@@ -47,12 +63,7 @@ func (r Runner) Extract(ctx context.Context, prompt, transcript string) (string,
 		defer cancel()
 	}
 
-	args := []string{"-p", prompt, "--output-format", "text"}
-	if r.Model != "" {
-		args = append(args, "--model", r.Model)
-	}
-
-	cmd := exec.CommandContext(ctx, r.Executable, args...)
+	cmd := exec.CommandContext(ctx, r.Executable, r.args(prompt)...)
 	proc.HideConsole(cmd)
 	cmd.Stdin = strings.NewReader(transcript)
 	var stdout, stderr bytes.Buffer
@@ -61,7 +72,7 @@ func (r Runner) Extract(ctx context.Context, prompt, transcript string) (string,
 
 	if err := cmd.Run(); err != nil {
 		if ctx.Err() == context.DeadlineExceeded {
-			return "", fmt.Errorf("claude timed out after %s", r.Timeout)
+			return "", fmt.Errorf(lang.T().Err.ClaudeTimeoutFmt, r.Timeout)
 		}
 		return "", fmt.Errorf("claude: %w\n%s", err, strings.TrimSpace(stderr.String()))
 	}

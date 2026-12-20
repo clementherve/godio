@@ -25,7 +25,6 @@ type CLIStrings struct {
 	UsageConfig           string
 	UsageConfigEdit       string
 	UsageConfigUI         string
-	ConfigUIFmt           string
 	UsageUpdate           string
 	UsageCheck            string
 	UsagePrerelease       string
@@ -81,6 +80,8 @@ type CLIStrings struct {
 	ErrorPrefix           string
 	UnknownCommandFmt     string
 	ConfigCreatedFmt      string
+	UsageModelPrefix      string
+	UsageEffortPrefix     string
 }
 
 // TrayStrings covers the notification-area icon: menu items, status lines and toasts.
@@ -218,6 +219,8 @@ type DoctorStrings struct {
 	OutputFmt            string
 	AllGood              string
 	LanguageFmt          string
+	EffortFmt            string
+	MaxSizeFmt           string
 }
 
 // ErrStrings covers messages that reach the user as an error.
@@ -255,6 +258,8 @@ type ErrStrings struct {
 	WriteDenied2Fmt     string
 	StagingFmt          string
 	SetupFirstFmt       string
+	ClaudeTimeoutFmt    string
+	TrayMissingFmt      string
 }
 
 // NotesStrings covers the pipeline's progress lines and the words godio writes into the vault.
