@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"sync"
+	"time"
 )
 
 const (
@@ -136,4 +137,12 @@ func Repair(path string) error {
 // Duration reports the length of PCM written so far, in seconds.
 func (w *WAVWriter) Duration() float64 {
 	return float64(w.Bytes()) / float64(SampleRate*Channels*BitsPerSample/8)
+}
+
+// DurationOf returns how long a recording of this file size lasts.
+func DurationOf(size int64) time.Duration {
+	if size <= wavHeaderSize {
+		return 0
+	}
+	return time.Duration(size-wavHeaderSize) * time.Second / (SampleRate * Channels * BitsPerSample / 8)
 }

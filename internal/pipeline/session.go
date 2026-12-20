@@ -24,6 +24,8 @@ type Meta struct {
 	MicDevice    string                   `json:"mic_device"`
 	OutputDevice string                   `json:"output_device"`
 	Offsets      map[string]time.Duration `json:"offsets"`
+	// NotePath is the daily note the notes were appended to, empty until then.
+	NotePath string `json:"note_path,omitempty"`
 }
 
 // Session is one recording's folder on disk.
@@ -39,6 +41,66 @@ func NewSession(root string, started time.Time) (*Session, error) {
 		return nil, fmt.Errorf("creating session folder: %w", err)
 	}
 	return &Session{Dir: dir, Meta: Meta{Started: started, Offsets: map[string]time.Duration{}}}, nil
+}
+
+// ValidID reports whether id is a session folder name. Ids reach godio from its
+// window, and become part of a path: anything that is not exactly a timestamp
+// is refused, which rules out separators and "..".
+func ValidID(id string) bool {
+	t, ok := startedAt(id)
+	return ok && t.Format("2006-01-02_150405") == id
+}
+
+// OpenID loads the session called id under root.
+func OpenID(root, id string) (*Session, error) {
+	if !ValidID(id) {
+		return nil, fmt.Errorf("invalid session id %q", id)
+	}
+	return OpenSession(filepath.Join(root, id))
+}
+
+// ID returns the session's folder name, which identifies it.
+func (s *Session) ID() string { return filepath.Base(s.Dir) }
+
+// liveWindow is how recently a track must have been written to for its
+// recording to be considered still running, in this process or another.
+const liveWindow = 2 * time.Minute
+
+// Recover makes a recording cut short by a crash or a shutdown usable again:
+// it rewrites the WAV headers, which are only finalised on a clean stop, and
+// works out the missing metadata. It reports whether there was anything to do.
+func Recover(dir string, now time.Time) (bool, error) {
+	started, ok := startedAt(filepath.Base(dir))
+	if !ok {
+		return false, nil
+	}
+	s, err := OpenSession(dir)
+	if err == nil && s.Meta.Duration > 0 {
+		return false, nil
+	}
+	if err != nil {
+		s = &Session{Dir: dir, Meta: Meta{Started: started, Offsets: map[string]time.Duration{}}}
+	}
+
+	var longest time.Duration
+	for _, t := range []audio.Track{audio.TrackMe, audio.TrackThem} {
+		fi, err := os.Stat(s.WAV(t))
+		if err != nil {
+			continue
+		}
+		if now.Sub(fi.ModTime()) < liveWindow {
+			return false, nil
+		}
+		if err := audio.Repair(s.WAV(t)); err != nil {
+			return false, fmt.Errorf("repairing %s: %w", s.WAV(t), err)
+		}
+		longest = max(longest, audio.DurationOf(fi.Size()))
+	}
+	if longest == 0 {
+		return false, nil
+	}
+	s.Meta.Duration = longest
+	return true, s.Save()
 }
 
 // OpenSession loads an existing session folder.
@@ -82,7 +144,13 @@ func (s *Session) Save() error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(s.Dir, "session.json"), append(raw, '\n'), 0o644)
+	// Through a temporary file: this is rewritten while a session is being
+	// listed, and a truncated session.json would lose the track offsets.
+	tmp := filepath.Join(s.Dir, "session.json.tmp")
+	if err := os.WriteFile(tmp, append(raw, '\n'), 0o644); err != nil {
+		return err
+	}
+	return os.Rename(tmp, filepath.Join(s.Dir, "session.json"))
 }
 
 // Path returns a file inside the session folder.

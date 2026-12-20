@@ -27,6 +27,36 @@ type Pipeline struct {
 	// Transcription is the only stage that can report a real percentage, so the
 	// others report 0 and 100 around themselves.
 	OnProgress func(stage string, percent int)
+	// OnRun is told about every stage once it has ended; may be nil.
+	OnRun func(*Session, Run)
+}
+
+// Stages of a Run.
+const (
+	StageTranscribe = "transcribe"
+	StageExtract    = "extract"
+	StageWrite      = "write"
+)
+
+// Run is one stage having run on one session, for the history.
+type Run struct {
+	Stage   string
+	Started time.Time
+	Elapsed time.Duration
+	// Model, Effort and Style are only set for StageExtract.
+	Model, Effort, Style string
+	Err                  error
+}
+
+func (p Pipeline) ran(s *Session, stage string, started time.Time, err error) {
+	if p.OnRun == nil {
+		return
+	}
+	r := Run{Stage: stage, Started: started, Elapsed: time.Since(started), Err: err}
+	if stage == StageExtract {
+		r.Model, r.Effort, r.Style = p.Cfg.Claude.Model, p.Cfg.Claude.Effort, p.Cfg.Claude.Style
+	}
+	p.OnRun(s, r)
 }
 
 // Result describes a completed run, for the completion notification.
@@ -52,7 +82,9 @@ func (p Pipeline) logf(format string, args ...any) {
 var ErrNothingHeard = errors.New("no speech found in either track")
 
 // Transcribe transcribes both tracks and writes transcript.txt into the session.
-func (p Pipeline) Transcribe(ctx context.Context, s *Session) (string, error) {
+func (p Pipeline) Transcribe(ctx context.Context, s *Session) (_ string, err error) {
+	defer func(t time.Time) { p.ran(s, StageTranscribe, t, err) }(time.Now())
+
 	r := whisper.Runner{
 		Exe:      p.Cfg.Resolve(p.Cfg.Whisper.Exe),
 		Model:    p.Cfg.Resolve(p.Cfg.Whisper.Model),
@@ -112,7 +144,9 @@ func (p Pipeline) Transcribe(ctx context.Context, s *Session) (string, error) {
 }
 
 // Extract sends the session's transcript to Claude and writes notes.md.
-func (p Pipeline) Extract(ctx context.Context, s *Session) (string, error) {
+func (p Pipeline) Extract(ctx context.Context, s *Session) (_ string, err error) {
+	defer func(t time.Time) { p.ran(s, StageExtract, t, err) }(time.Now())
+
 	raw, err := os.ReadFile(s.Path("transcript.txt"))
 	if err != nil {
 		return "", fmt.Errorf("reading transcript (run transcribe first): %w", err)
@@ -139,7 +173,9 @@ func (p Pipeline) Extract(ctx context.Context, s *Session) (string, error) {
 }
 
 // Write appends the session's notes to the Obsidian daily note and returns its path.
-func (p Pipeline) Write(s *Session) (string, error) {
+func (p Pipeline) Write(s *Session) (_ string, err error) {
+	defer func(t time.Time) { p.ran(s, StageWrite, t, err) }(time.Now())
+
 	raw, err := os.ReadFile(s.Path("notes.md"))
 	if err != nil {
 		return "", fmt.Errorf("reading notes (run extract first): %w", err)
@@ -154,6 +190,10 @@ func (p Pipeline) Write(s *Session) (string, error) {
 	if err := obsidian.Append(path, p.Cfg.Obsidian.Heading, entry); err != nil {
 		return "", err
 	}
+	// The note is written by now: failing to remember where is not worth
+	// reporting the whole run as failed.
+	s.Meta.NotePath = path
+	_ = s.Save()
 	p.logf(lang.T().Notes.AppendedFmt, path)
 	return path, nil
 }
