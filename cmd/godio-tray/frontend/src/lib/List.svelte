@@ -38,7 +38,7 @@
 </script>
 
 <section class="list">
-  <input type="search" placeholder={t.Search} aria-label={t.Search} bind:value={g.query} oninput={search} />
+  <input type="search" placeholder={t.Search} aria-label={t.SearchHint} title={t.SearchHint} bind:value={g.query} oninput={search} />
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div class="rows" onkeydown={keys}>
     {#each days as d (d.name)}
@@ -75,7 +75,8 @@
   .row:hover { background: color-mix(in srgb, var(--pick) 50%, transparent); }
   .row[aria-current] { background: var(--pick); }
   .title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .note { text-align: right; color: var(--soft); }
+  .row > :nth-child(even) { text-align: right; }
+  .note { color: var(--soft); }
   .note.todo { color: var(--warn); }
   .note.live { color: var(--live); }
   .empty { padding: 24px 10px; display: grid; gap: 6px; }

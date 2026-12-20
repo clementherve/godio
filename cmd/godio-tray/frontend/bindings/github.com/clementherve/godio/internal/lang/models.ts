@@ -215,6 +215,7 @@ export class UIStrings {
     "Stop": string;
     "Me": string;
     "Them": string;
+    "SearchHint": string;
     "Search": string;
     "NoRecordings": string;
     "NoRecordingsHint": string;
@@ -248,6 +249,7 @@ export class UIStrings {
     "AddToNote": string;
     "AddAgainTitle": string;
     "AddAgain": string;
+    "More": string;
     "OpenNote": string;
     "OpenFolder": string;
     "Delete": string;
@@ -318,6 +320,9 @@ export class UIStrings {
         }
         if (!("Them" in $$source)) {
             this["Them"] = "";
+        }
+        if (!("SearchHint" in $$source)) {
+            this["SearchHint"] = "";
         }
         if (!("Search" in $$source)) {
             this["Search"] = "";
@@ -417,6 +422,9 @@ export class UIStrings {
         }
         if (!("AddAgain" in $$source)) {
             this["AddAgain"] = "";
+        }
+        if (!("More" in $$source)) {
+            this["More"] = "";
         }
         if (!("OpenNote" in $$source)) {
             this["OpenNote"] = "";

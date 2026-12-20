@@ -1,6 +1,7 @@
 <script lang="ts">
   import Confirm from './Confirm.svelte'
   import Markdown from './Markdown.svelte'
+  import More from './More.svelte'
   import ModelPick from './ModelPick.svelte'
   import Wave from './Wave.svelte'
   import { act, g, message, Service, type Session } from './godio.svelte'
@@ -53,6 +54,11 @@
   const how = (r: { Model: string; Effort: string }) =>
     r.Model ? modelLabel(r.Model) + (r.Effort ? `, ${effortLabel(r.Effort).toLowerCase()}` : '') : ''
   const write = $derived(content?.Notes ? t.RewriteNotes : t.WriteNotes)
+  const others = $derived([
+    ...(session.InNote ? [{ label: t.OpenNote, run: () => act(() => Service.OpenNote(session.ID)) }] : []),
+    { label: t.OpenFolder, run: () => act(() => Service.OpenFolder(session.ID)) },
+    { label: t.Delete, run: remove, danger: true, disabled: mine },
+  ])
 </script>
 
 <article>
@@ -70,18 +76,17 @@
     <p class="soft">{t.AudioGone}</p>
   {/if}
 
-  <div class="buttons">
+  <div class="buttons actions">
     {#if session.HasAudio || content?.Transcript}
       <button disabled={!idle} onclick={openRedo}>{write}</button>
     {/if}
     {#if content?.Notes}
       <button disabled={!idle} onclick={add}>{t.AddToNote}</button>
     {/if}
-    {#if session.InNote}
-      <button onclick={() => act(() => Service.OpenNote(session.ID))}>{t.OpenNote}</button>
-    {/if}
-    <button onclick={() => act(() => Service.OpenFolder(session.ID))}>{t.OpenFolder}</button>
-    <button class="danger" disabled={mine} onclick={remove}>{t.Delete}</button>
+    {#each others as o}
+      <button class={["wide", { danger: o.danger }]} disabled={o.disabled} onclick={o.run}>{o.label}</button>
+    {/each}
+    <span class="narrow"><More label={t.More} items={others} /></span>
   </div>
 
   <div class="tabs" role="tablist">
@@ -139,6 +144,13 @@
   .title::placeholder { color: var(--ink); opacity: 1; }
   .title:hover:not(:disabled), .title:focus { border-color: var(--line) !important; }
   .meta { display: flex; gap: 18px; margin-top: -12px; }
+  .actions { container-type: inline-size; flex-wrap: nowrap; }
+  .actions .danger { margin-left: auto; }
+  .narrow { display: none; }
+  @container (max-width: 640px) {
+    .wide { display: none; }
+    .narrow { display: block; }
+  }
   .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); }
   .tab { border: 0; background: none; border-radius: 0; color: var(--soft); padding: 6px 10px; }
   .tab[aria-selected='true'] { color: var(--ink); font-weight: 600; box-shadow: inset 0 -2px var(--ink); }

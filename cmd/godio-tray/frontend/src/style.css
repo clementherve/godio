@@ -11,6 +11,8 @@
   --live: #c4322f;
   --warn: #9a5b00;
   --pick: #dfe7f0;
+  --raised: #ffffff;
+  --field: #ffffff;
   color-scheme: light;
   font: 14px/1.45 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
   color: var(--ink);
@@ -18,16 +20,19 @@
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --paper: #122131;
-    --sheet: #1a2c3f;
-    --ink: #e8eef5;
-    --soft: #9fb0c1;
-    --line: #2f4459;
+    /* Overdrive's graphite. */
+    --paper: #16181d;
+    --sheet: #1c1f25;
+    --ink: #f2f3f5;
+    --soft: #9298a3;
+    --line: #2e323b;
     --me: #35c2ae;
     --them: #a99af5;
-    --live: #f0716c;
-    --warn: #f0b350;
-    --pick: #26405a;
+    --live: #f0626d;
+    --warn: #e5a23a;
+    --pick: #2b3038;
+    --raised: #23272e;
+    --field: #15171b;
     color-scheme: dark;
   }
 }
@@ -35,7 +40,7 @@
 html, body, #app { height: 100%; margin: 0; }
 h1, h2, h3, p { margin: 0; }
 h1, h2 { font-family: 'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif; font-weight: 600; }
-button, input, select { font: inherit; color: inherit; }
+button, input { font: inherit; color: inherit; }
 button {
   border: 1px solid var(--line);
   background: var(--sheet);
@@ -49,9 +54,9 @@ button.main { background: var(--ink); color: var(--sheet); border-color: var(--i
 button.danger { color: var(--live); }
 button.danger.main { background: var(--live); border-color: var(--live); color: #fff; }
 button.bare { border-color: transparent; background: none; }
-input:not([type='checkbox']), select {
+input:not([type='checkbox']), .select {
   border: 1px solid var(--line);
-  background: var(--sheet);
+  background: var(--field);
   border-radius: 5px;
   padding: 5px 9px;
   min-width: 0;
@@ -72,3 +77,33 @@ dialog::backdrop { background: rgb(10 20 30 / 45%); }
 dialog h2 { font-size: 18px; margin-bottom: 8px; }
 .buttons { display: flex; flex-wrap: wrap; gap: 8px; }
 dialog .buttons { justify-content: flex-end; margin-top: 20px; }
+button { white-space: nowrap; }
+.field { display: grid; gap: 4px; min-width: 0; }
+/* Anything that opens over the page: a drop-down's list, a menu. */
+.popup {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 4px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--raised);
+  color: var(--ink);
+  box-shadow: 0 8px 28px rgb(0 0 0 / 25%);
+}
+.option {
+  display: block;
+  width: 100%;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.option.active, button.option:hover:not(:disabled) { background: var(--pick); }
+.option[aria-selected='true'] { font-weight: 600; }

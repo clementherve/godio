@@ -248,6 +248,7 @@ type UIStrings struct {
 	Stop             string
 	Me               string
 	Them             string
+	SearchHint       string
 	Search           string
 	NoRecordings     string
 	NoRecordingsHint string
@@ -281,6 +282,7 @@ type UIStrings struct {
 	AddToNote        string
 	AddAgainTitle    string
 	AddAgain         string
+	More             string
 	OpenNote         string
 	OpenFolder       string
 	Delete           string

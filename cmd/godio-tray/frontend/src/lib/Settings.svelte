@@ -1,5 +1,6 @@
 <script lang="ts">
   import ModelPick from './ModelPick.svelte'
+  import Select from './Select.svelte'
   import { act, g, message, Service } from './godio.svelte'
   import { fill, size } from './format'
 
@@ -72,6 +73,12 @@
     ['audio.mic_device', t.Mic, loaded?.Devices.Mics ?? [], loaded?.Devices.DefaultMic ?? '', ''],
     ['audio.loopback_device', t.Output, loaded?.Devices.Outputs ?? [], loaded?.Devices.DefaultOutput ?? '', t.OutputHint],
   ] as const)
+  // A device that is unplugged stays listed while it is the one chosen.
+  const devices = (chosen: string, names: string[], def: string) => [
+    { value: '', label: t.DeviceDefault + (def ? ` (${def})` : '') },
+    ...names.map((n) => ({ value: n, label: n })),
+    ...(chosen && !names.includes(chosen) ? [{ value: chosen, label: `${chosen} (${t.DeviceMissing})` }] : []),
+  ]
 </script>
 
 {#snippet text(key: string, label: string, hint = '', attrs: Record<string, unknown> = {})}
@@ -80,10 +87,8 @@
 {#snippet check(key: string, label: string)}
   <label class="check"><input type="checkbox" checked={v[key] === 'on'} onchange={(e) => (v[key] = e.currentTarget.checked ? 'on' : '')} />{label}</label>
 {/snippet}
-{#snippet list(key: string, label: string, options: string[][], hint = '')}
-  <label><span>{label}</span>
-    <select bind:value={v[key]}>{#each options as [value, name]}<option {value}>{name ?? value}</option>{/each}</select>
-    {#if hint}<small class="soft">{hint}</small>{/if}</label>
+{#snippet list(key: string, label: string, options: string[][])}
+  <Select {label} bind:value={() => v[key] ?? '', (x) => (v[key] = x)} options={options.map(([value, name]) => ({ value: value!, label: name ?? value! }))} />
 {/snippet}
 
 {#if loaded}
@@ -112,13 +117,7 @@
         <h2>{s.SecAudio}</h2>
         <div class="fields">
           {#each sides as [key, label, names, def, hint]}
-            <label><span>{label}</span>
-              <select bind:value={v[key]}>
-                <option value="">{t.DeviceDefault}{def ? ` (${def})` : ''}</option>
-                {#each names as n}<option value={n}>{n}</option>{/each}
-                {#if v[key] && !names.includes(v[key])}<option value={v[key]}>{v[key]} ({t.DeviceMissing})</option>{/if}
-              </select>
-              {#if hint}<small class="soft">{hint}</small>{/if}</label>
+            <Select {label} {hint} bind:value={() => v[key] ?? '', (x) => (v[key] = x)} options={devices(v[key] ?? '', names, def)} />
           {/each}
           {@render text('audio.auto_stop', s.AutoStop, s.DurationHint)}
           {@render text('audio.auto_stop_warning', s.AutoStopWarning, s.DurationHint)}
