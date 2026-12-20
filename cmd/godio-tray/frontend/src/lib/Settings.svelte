@@ -1,5 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte'
+  import Confirm from './Confirm.svelte'
   import ModelPick from './ModelPick.svelte'
   import Select from './Select.svelte'
   import { act, g, message, Service } from './godio.svelte'
@@ -55,12 +56,17 @@
   }
 
   let cleaned = $state('')
+  let confirmClean = $state<Confirm>()
+  const summary = (r: Awaited<ReturnType<typeof Service.Cleanup>>, text: string) =>
+    r.Audio || r.Sessions ? fill(text, { audio: r.Audio, sessions: r.Sessions, size: size(r.Bytes) }) : ''
+  // Deleting is announced with what it would delete, and only then done.
   async function cleanup(dry: boolean) {
     await act(async () => {
-      const r = await Service.Cleanup(v, dry)
-      cleaned = r.Audio || r.Sessions
-        ? fill(dry ? t.WouldFree : t.Freed, { audio: r.Audio, sessions: r.Sessions, size: size(r.Bytes) })
-        : t.CleanNothing
+      const values = { ...v }
+      const would = summary(await Service.Cleanup(values, true), t.WouldFree)
+      cleaned = would || t.CleanNothing
+      if (dry || !would || !(await confirmClean!.ask())) return
+      cleaned = summary(await Service.Cleanup(values, false), t.Freed) || t.CleanNothing
     })
   }
   const retention = ['sessions.keep_audio_days', 'sessions.keep_days', 'sessions.max_size_gb']
@@ -207,6 +213,8 @@
     {/if}
   </form>
 {/if}
+
+<Confirm bind:this={confirmClean} title={t.CleanNow} body={cleaned} action={t.Delete} danger />
 
 <style>
   form { flex: 1; min-height: 0; display: flex; flex-direction: column; }
