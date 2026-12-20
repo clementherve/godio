@@ -206,6 +206,18 @@ func (d *Duration) UnmarshalText(text []byte) error {
 	return nil
 }
 
+// String writes "5m", where time.Duration would write "5m0s".
+func (d Duration) String() string {
+	s := d.Duration.String()
+	if strings.HasSuffix(s, "m0s") {
+		s = strings.TrimSuffix(s, "0s")
+	}
+	if strings.HasSuffix(s, "h0m") {
+		s = strings.TrimSuffix(s, "0m")
+	}
+	return s
+}
+
 // MarshalText renders the duration back as a Go duration string.
 func (d Duration) MarshalText() ([]byte, error) {
 	return []byte(d.String()), nil
