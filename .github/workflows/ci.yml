@@ -30,9 +30,16 @@ jobs:
           go-version-file: go.mod
           cache: true
 
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: cmd/godio-tray/frontend/package-lock.json
+
       - name: Show toolchain
         run: |
           go version
+          node --version
           gcc --version
 
       - name: Check formatting
@@ -45,6 +52,29 @@ jobs:
             exit 1
           fi
 
+      - name: Check the window's bindings are up to date
+        shell: bash
+        # They are generated from internal/gui, and the page is type-checked
+        # against them.
+        run: |
+          go install "github.com/wailsapp/wails/v3/cmd/wails3@$(go list -m -f '{{.Version}}' github.com/wailsapp/wails/v3)"
+          cd cmd/godio-tray
+          "$(go env GOPATH)/bin/wails3" generate bindings -ts -d frontend/bindings
+          if [ -n "$(git status --porcelain -- frontend/bindings)" ]; then
+            git diff -- frontend/bindings
+            echo "Run 'wails3 generate bindings -ts -d frontend/bindings' in cmd/godio-tray and commit the result."
+            exit 1
+          fi
+
+      - name: Build the window's page
+        shell: bash
+        # Before anything compiles godio-tray, which embeds it.
+        working-directory: cmd/godio-tray/frontend
+        run: |
+          npm ci
+          npm run check
+          npm run build
+
       - name: Vet
         run: go vet ./...
 
@@ -55,8 +85,8 @@ jobs:
         shell: bash
         run: |
           go run ./scripts/genicons
-          if ! git diff --exit-code -- internal/assets/icons; then
-            echo "Tray icons differ from scripts/genicons output."
+          if ! git diff --exit-code -- internal/assets/icons packaging/windows; then
+            echo "The icons differ from scripts/genicons output."
             echo "Run 'go run ./scripts/genicons' and commit the result."
             exit 1
           fi
@@ -78,11 +108,12 @@ jobs:
         #
         # godio-tray additionally gets -H windowsgui: a GUI-subsystem process
         # started from a terminal is not attached to that console, so it shows
-        # no console window and survives the terminal closing.
+        # no console window and survives the terminal closing. The production
+        # tag turns off Wails' developer tools.
         run: |
           common="-s -w -X main.version=${{ steps.version.outputs.value }} -extldflags=-static"
           go build -trimpath -ldflags "$common" -o godio.exe ./cmd/godio
-          go build -trimpath -ldflags "$common -H windowsgui" -o godio-tray.exe ./cmd/godio-tray
+          go build -tags production -trimpath -ldflags "$common -H windowsgui" -o godio-tray.exe ./cmd/godio-tray
 
       - name: Verify the binaries
         shell: bash
@@ -122,6 +153,42 @@ jobs:
             "/DSRCDIR=$PWD\dist\godio" "/DOUTFILE=$PWD\dist\godio-setup.exe" packaging\nsis\godio.nsi
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      - name: Install, start, quit and uninstall
+        shell: pwsh
+        timeout-minutes: 10
+        # A runner is not a sign-in, but it does catch a binary that does not
+        # start, an installer that forgets something, and a quit that hangs.
+        run: |
+          $ErrorActionPreference = "Stop"
+          $dir = "$env:LOCALAPPDATA\Programs\godio"
+          $log = "$env:LOCALAPPDATA\godio\tray.log"
+          $run = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
+          function Check($what, $ok) { if (-not $ok) { throw "FAILED: $what" }; Write-Host "ok: $what" }
+          function Until($seconds, $test) {
+            for ($i = 0; $i -lt $seconds; $i++) { if (& $test) { return $true }; Start-Sleep 1 }
+            return $false
+          }
+          try {
+            Start-Process dist\godio-setup.exe "/S", "/NOSETUP" -Wait
+            Check "files installed" ((Test-Path "$dir\godio.exe") -and (Test-Path "$dir\godio-tray.exe"))
+            Check "starts with Windows" ((Get-ItemProperty $run).godio -eq "`"$dir\godio-tray.exe`" --autostart")
+
+            Start-Process "$dir\godio-tray.exe" "--autostart"
+            Check "interface started" (Until 150 { (Test-Path $log) -and (Select-String -Quiet "interface started" $log) })
+            Start-Sleep 15
+            Check "still running" ([bool](Get-Process godio-tray -ErrorAction SilentlyContinue))
+
+            $quit = Start-Process "$dir\godio-tray.exe" "--quit" -Wait -PassThru
+            Check "quits when asked" ($quit.ExitCode -eq 0 -and -not (Get-Process godio-tray -ErrorAction SilentlyContinue))
+            Check "ended cleanly" (Select-String -Quiet "godio-tray ended" $log)
+
+            Start-Process "$dir\uninstall.exe" "/S" -Wait
+            Check "files removed" (Until 60 { -not (Test-Path "$dir\uninstall.exe") })
+            Check "no longer starts with Windows" (-not (Get-ItemProperty $run).godio)
+          } finally {
+            if (Test-Path $log) { Get-Content $log }
+          }
+
       - name: Checksums
         shell: pwsh
         run: |
@@ -158,11 +225,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # A tag such as v0.7.0-rc.1 must not be offered to everyone.
+          pre=()
+          if [[ "$GITHUB_REF_NAME" == *-* ]]; then pre=(--prerelease); fi
           assets=(godio-setup.exe godio-tray.exe godio.exe godio-windows-amd64.zip SHA256SUMS.txt)
           gh release create "$GITHUB_REF_NAME" \
             --repo "$GITHUB_REPOSITORY" \
             --title "$GITHUB_REF_NAME" \
             --generate-notes \
+            "${pre[@]}" \
             "${assets[@]}" \
           || gh release upload "$GITHUB_REF_NAME" \
             --repo "$GITHUB_REPOSITORY" \
