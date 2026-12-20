@@ -7,8 +7,8 @@
     against the release's SHA256SUMS.txt, and installs them into
     %LOCALAPPDATA%\Programs\godio — the same place the NSIS installer uses, so
     the two can replace each other. Then, unless told otherwise: adds godio to
-    the user PATH, creates Start menu and startup shortcuts, runs `godio setup`
-    to download whisper.cpp and the models, and starts the tray.
+    the user PATH, makes Windows start it at sign-in, runs `godio setup`
+    to download whisper.cpp and the models, and starts godio.
 
     Running it again upgrades in place.
 
@@ -25,11 +25,11 @@ param(
     [string]$InstallDir = (Join-Path $env:LOCALAPPDATA "Programs\godio"),
     # Do not add the install directory to the user PATH.
     [switch]$NoPath,
-    # Do not start the tray when Windows starts.
+    # Do not start godio when Windows starts.
     [switch]$NoStartup,
     # Do not run `godio setup` (whisper.cpp and the models, about 1.5 GB).
     [switch]$NoSetup,
-    # Do not start the tray at the end.
+    # Do not start godio at the end.
     [switch]$NoLaunch
 )
 
@@ -99,8 +99,11 @@ try {
     # The running tray locks its executable: it has to go before the copy.
     $running = Get-Process -Name "godio-tray" -ErrorAction SilentlyContinue
     if ($running) {
-        Step "Closing the running tray"
-        $running | Stop-Process
+        # The new binary asks the running one to save its recording and leave.
+        # Versions up to 0.6.0 do not understand that and are stopped instead.
+        Step "Closing the running godio"
+        Start-Process -FilePath (Join-Path $staging "godio-tray.exe") -ArgumentList "--quit" -Wait
+        Get-Process -Name "godio-tray" -ErrorAction SilentlyContinue | Stop-Process -Force
         $running | Wait-Process -Timeout 10 -ErrorAction SilentlyContinue
     }
 
@@ -116,7 +119,7 @@ try {
 $exe  = Join-Path $InstallDir "godio.exe"
 $tray = Join-Path $InstallDir "godio-tray.exe"
 
-# --- Shortcuts ----------------------------------------------------------------
+# --- Shortcut and start with Windows ------------------------------------------
 
 function Shortcut($path, $target) {
     $shell = New-Object -ComObject WScript.Shell
@@ -127,13 +130,61 @@ function Shortcut($path, $target) {
     $lnk.Save()
 }
 
-Step "Creating shortcuts"
+Step "Creating the Start menu shortcut"
 Shortcut (Join-Path ([Environment]::GetFolderPath("Programs")) "godio.lnk") $tray
-$startup = Join-Path ([Environment]::GetFolderPath("Startup")) "godio.lnk"
+
+# The same registry values as internal/autostart, which owns this setting once
+# godio runs. The marker says the question has been settled.
+$runKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
+$ownKey = "HKCU:\Software\godio"
+$oldShortcut = Join-Path ([Environment]::GetFolderPath("Startup")) "godio.lnk"
+$settled = (Get-ItemProperty -Path $ownKey -ErrorAction SilentlyContinue).AutostartConfigured -eq 1
+$current = (Get-ItemProperty -Path $runKey -ErrorAction SilentlyContinue).godio
+
+function Settle {
+    if (-not (Test-Path $ownKey)) { New-Item -Path $ownKey | Out-Null }
+    New-ItemProperty -Path $ownKey -Name "AutostartConfigured" -PropertyType DWord -Value 1 -Force | Out-Null
+}
+
 if ($NoStartup) {
-    Remove-Item -Force $startup -ErrorAction SilentlyContinue
+    Remove-Item -Force $oldShortcut -ErrorAction SilentlyContinue
+    Remove-ItemProperty -Path $runKey -Name "godio" -ErrorAction SilentlyContinue
+    Settle
+} elseif ($settled -and -not $current) {
+    Write-Host "    starting with Windows stays off, as you chose"
+} elseif (-not $settled -and (Test-Path $oldShortcut)) {
+    # From 0.6.0 or before: godio moves the shortcut itself at its first launch,
+    # unless it was disabled in the Windows settings.
 } else {
-    Shortcut $startup $tray
+    Step "Starting godio with Windows"
+    if (-not (Test-Path $runKey)) { New-Item -Path $runKey | Out-Null }
+    New-ItemProperty -Path $runKey -Name "godio" -PropertyType String -Value "`"$tray`" --autostart" -Force | Out-Null
+    Settle
+}
+
+# --- WebView2 -----------------------------------------------------------------
+
+# The window is drawn by WebView2. Windows 11 has it, Windows 10 nearly always.
+$client = "Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
+$webview = "HKLM:\SOFTWARE\WOW6432Node\$client", "HKCU:\Software\$client" |
+    ForEach-Object { (Get-ItemProperty -Path $_ -ErrorAction SilentlyContinue).pv } |
+    Where-Object { $_ -and $_ -ne "0.0.0.0" }
+if (-not $webview) {
+    Step "Installing Microsoft WebView2"
+    $bootstrapper = Join-Path ([IO.Path]::GetTempPath()) ("webview2-" + [Guid]::NewGuid().ToString("N") + ".exe")
+    try {
+        Invoke-WebRequest -UseBasicParsing -Uri "https://go.microsoft.com/fwlink/p/?LinkId=2124703" -OutFile $bootstrapper
+        $signature = Get-AuthenticodeSignature $bootstrapper
+        if ($signature.Status -ne "Valid" -or $signature.SignerCertificate.Subject -notmatch "O=Microsoft Corporation") {
+            throw "the download is not signed by Microsoft"
+        }
+        $code = (Start-Process -FilePath $bootstrapper -ArgumentList "/silent", "/install" -Wait -PassThru).ExitCode
+        if ($code -ne 0) { throw "its installer ended with code $code" }
+    } catch {
+        Write-Warning "WebView2 could not be installed ($_). godio will record, but cannot show its window."
+    } finally {
+        Remove-Item -Force $bootstrapper -ErrorAction SilentlyContinue
+    }
 }
 
 # --- PATH ---------------------------------------------------------------------
@@ -161,11 +212,11 @@ if (-not $NoSetup) {
 }
 
 if (-not $NoLaunch) {
-    Step "Starting the tray"
+    Step "Starting godio"
     Start-Process -FilePath $tray -WorkingDirectory $InstallDir
 }
 
 Write-Host ""
 Write-Host "godio $tag is installed." -ForegroundColor Green
-Write-Host "Configure it from the tray icon (Configuration > Settings...) or with: godio config ui"
+Write-Host "Configure it in its window (click the icon near the clock) or with: godio config ui"
 Write-Host "Check everything with: godio doctor"

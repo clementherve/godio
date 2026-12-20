@@ -6,12 +6,13 @@
 #
 # Releases only carry Windows binaries, so godio is built from source here: it
 # needs git, Go (see go.mod for the version) and a C compiler, because audio
-# capture goes through miniaudio via cgo.
+# capture goes through miniaudio via cgo. On macOS the window also needs Node.
+# On Linux only the command line is built.
 #
 # What works away from Windows is limited, and this script says so at the end:
 # system-audio (loopback) capture, meeting detection and notifications are
-# Windows features. The rest of the command line and the settings page build
-# and run.
+# Windows features. The rest of the command line builds and runs, and so
+# does the window on macOS.
 #
 # whisper.cpp comes from Homebrew where it is available, because `godio setup`
 # downloads Windows builds. The models are fetched straight from Hugging Face.
@@ -68,6 +69,11 @@ esac
 
 have git || die "git is required"
 have go || die "Go is required to build godio: https://go.dev/dl/"
+window=0
+if [ "$(uname -s)" = Darwin ]; then
+	have npm || die "Node.js is required to build the window: https://nodejs.org/ or brew install node"
+	window=1
+fi
 have cc || have gcc || have clang || die "a C compiler is required (Xcode command line tools, or gcc)"
 if have curl; then
 	fetch() { curl -fL --progress-bar -o "$2" "$1"; }
@@ -99,7 +105,10 @@ mkdir -p "$PREFIX"
 (
 	cd "$src"
 	CGO_ENABLED=1 go build -trimpath -ldflags "-s -w -X main.version=$version" -o "$PREFIX/godio" ./cmd/godio
-	CGO_ENABLED=1 go build -trimpath -ldflags "-s -w -X main.version=$version" -o "$PREFIX/godio-tray" ./cmd/godio-tray
+	if [ "$window" = 1 ]; then
+		(cd cmd/godio-tray/frontend && npm ci --silent && npm run --silent build)
+		CGO_ENABLED=1 go build -tags production -trimpath -ldflags "-s -w -X main.version=$version" -o "$PREFIX/godio-tray" ./cmd/godio-tray
+	fi
 )
 
 # Wrappers rather than symlinks: godio finds whisper and the models next to its
@@ -108,6 +117,7 @@ mkdir -p "$PREFIX"
 step "Installing the commands into $BIN_DIR"
 mkdir -p "$BIN_DIR"
 for name in godio godio-tray; do
+	[ -x "$PREFIX/$name" ] || continue
 	printf '#!/bin/sh\nexec "%s/%s" "$@"\n' "$PREFIX" "$name" >"$BIN_DIR/$name"
 	chmod +x "$BIN_DIR/$name"
 done
@@ -156,14 +166,15 @@ case ":$PATH:" in
 *":$BIN_DIR:"*) ;;
 *) warn "$BIN_DIR is not in your PATH; add it to your shell profile" ;;
 esac
+if [ "$window" = 1 ]; then configure="godio config ui   "; else configure="godio config edit "; fi
 cat <<EOF
 
 Next:
-  godio config ui    choose the Obsidian vault and the rest
+  $configure choose the Obsidian vault and the rest
   godio doctor       check the setup
 
 Away from Windows, godio cannot capture system audio (loopback is a WASAPI
 feature), so recording does not work yet; meeting detection and notifications
-are Windows-only too. The command line (transcribe, extract, write) and the
-settings page build and run, but are mainly tested on Windows.
+are Windows-only too. The rest (transcribe, extract, write, and the window on
+macOS) works, but is mainly tested on Windows.
 EOF
