@@ -179,6 +179,8 @@ var french = Strings{
 		FailedTitle:            "godio — échec",
 		FirstRunTitle:          "godio — première configuration",
 		FirstRunBodyFmt:        "Configuration créée :\n%s\nChoisissez votre coffre Obsidian dans le menu.",
+		Recording:              "Enregistrement en cours",
+		NotesRewritten:         "Notes réécrites",
 	},
 	Doctor: DoctorStrings{
 		VersionLineFmt:       "godio %s",
@@ -256,6 +258,7 @@ var french = Strings{
 		SetupFirstFmt:       "%w\n\nLancez « godio setup » puis « godio doctor »",
 		ClaudeTimeoutFmt:    "Claude n'a pas répondu en %s : augmentez claude.timeout, ou baissez l'effort ou le modèle",
 		TrayMissingFmt:      "%s est introuvable : réinstallez godio",
+		NoIndex:             "L'historique est indisponible : voir tray.log",
 	},
 	Notes: NotesStrings{
 		MeetingPrefix:       "Réunion ",

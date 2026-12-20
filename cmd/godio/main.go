@@ -16,6 +16,7 @@ import (
 
 	"github.com/urfave/cli/v3"
 
+	"github.com/clementherve/godio/internal/app"
 	"github.com/clementherve/godio/internal/assets"
 	"github.com/clementherve/godio/internal/audio"
 	"github.com/clementherve/godio/internal/claudecli"
@@ -24,6 +25,7 @@ import (
 	"github.com/clementherve/godio/internal/lang"
 	"github.com/clementherve/godio/internal/pipeline"
 	"github.com/clementherve/godio/internal/selfupdate"
+	"github.com/clementherve/godio/internal/store"
 )
 
 // version is stamped at build time by the CI workflow:
@@ -62,7 +64,7 @@ func main() {
 // The help text is the user manual, so the usage strings stay in French like
 // the rest of the interface.
 func newApp() *cli.Command {
-	app := &cli.Command{
+	root := &cli.Command{
 		Name:                  "godio",
 		Usage:                 lang.T().CLI.AppUsage,
 		Version:               version,
@@ -228,8 +230,8 @@ func newApp() *cli.Command {
 
 	// OnUsageError is looked up on the command that failed, never inherited
 	// from the root, so it has to be attached to every node of the tree.
-	setUsageError(app, app.OnUsageError)
-	return app
+	setUsageError(root, root.OnUsageError)
+	return root
 }
 
 // setUsageError attaches fn to cmd and to all of its descendants.
@@ -736,7 +738,11 @@ func cmdRecord(ctx context.Context, seconds int) error {
 		return err
 	}
 
-	rec, sess, err := startRecording(cfg)
+	root, err := config.SessionsDir()
+	if err != nil {
+		return err
+	}
+	rec, sess, err := app.Record(cfg, root, time.Now())
 	if err != nil {
 		return err
 	}
@@ -799,6 +805,7 @@ loop:
 	if err := sess.Save(); err != nil {
 		return err
 	}
+	indexed(func(db *store.Store) error { return db.Put(sess) })
 
 	for _, t := range []audio.Track{audio.TrackMe, audio.TrackThem} {
 		tr := res.Tracks[t]
@@ -828,64 +835,19 @@ func meter(l audio.TrackLevel) string {
 		strings.Repeat("#", n), strings.Repeat(".", width-n), l.DBFS, state)
 }
 
-// startRecording resolves devices from config and starts a new session.
-func startRecording(cfg config.Config) (*audio.Recorder, *pipeline.Session, error) {
-	actx, err := audio.NewContext()
+// indexed runs fn on the session index. The index is a convenience of the
+// window: the command line works the same without it.
+func indexed(fn func(*store.Store) error) {
+	path, err := store.Path()
 	if err != nil {
-		return nil, nil, err
+		return
 	}
-
-	capture, err := actx.CaptureDevices()
+	db, err := store.Open(path)
 	if err != nil {
-		actx.Close()
-		return nil, nil, err
+		return
 	}
-	mic, err := audio.Find(capture, cfg.Audio.MicDevice)
-	if err != nil {
-		actx.Close()
-		return nil, nil, fmt.Errorf(lang.T().Err.MicFmt, err)
-	}
-
-	playback, err := actx.PlaybackDevices()
-	if err != nil {
-		actx.Close()
-		return nil, nil, err
-	}
-	out, err := audio.Find(playback, cfg.Audio.LoopbackDevice)
-	if err != nil {
-		actx.Close()
-		return nil, nil, fmt.Errorf(lang.T().Err.OutputFmt, err)
-	}
-
-	root, err := config.SessionsDir()
-	if err != nil {
-		actx.Close()
-		return nil, nil, err
-	}
-	started := time.Now()
-	sess, err := pipeline.NewSession(root, started)
-	if err != nil {
-		actx.Close()
-		return nil, nil, err
-	}
-	sess.Meta.MicDevice = mic.Name
-	sess.Meta.OutputDevice = out.Name
-
-	rec := audio.NewRecorder(actx, sess.Dir)
-	err = rec.Start(audio.Options{
-		MicDevice:      mic,
-		PlaybackDevice: out,
-		SilenceDBFS:    cfg.Audio.SilenceDBFS,
-		ActivityWindow: cfg.Audio.ActivityWindow.Duration,
-	})
-	if err != nil {
-		actx.Close()
-		// A failed start leaves nothing worth keeping, and empty session
-		// folders would otherwise pile up on every misconfigured attempt.
-		os.RemoveAll(sess.Dir)
-		return nil, nil, err
-	}
-	return rec, sess, nil
+	defer db.Close()
+	_ = fn(db)
 }
 
 func cmdStage(ctx context.Context, stage, session, day string, o claudeOverride) error {
@@ -910,6 +872,9 @@ func cmdStage(ctx context.Context, stage, session, day string, o claudeOverride)
 			if pc >= 100 {
 				fmt.Println()
 			}
+		},
+		OnRun: func(s *pipeline.Session, r pipeline.Run) {
+			indexed(func(db *store.Store) error { return db.AddRun(s, r) })
 		},
 	}
 	for i, sess := range sessions {

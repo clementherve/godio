@@ -179,6 +179,8 @@ var english = Strings{
 		FailedTitle:            "godio — failed",
 		FirstRunTitle:          "godio — first run",
 		FirstRunBodyFmt:        "Configuration created:\n%s\nChoose your Obsidian vault from the menu.",
+		Recording:              "Recording",
+		NotesRewritten:         "Notes rewritten",
 	},
 	Doctor: DoctorStrings{
 		VersionLineFmt:       "godio %s",
@@ -256,6 +258,7 @@ var english = Strings{
 		SetupFirstFmt:       "%w\n\nRun \"godio setup\" then \"godio doctor\"",
 		ClaudeTimeoutFmt:    "Claude did not answer within %s: raise claude.timeout, or lower the effort or the model",
 		TrayMissingFmt:      "%s is missing: reinstall godio",
+		NoIndex:             "The history is unavailable: see tray.log",
 	},
 	Notes: NotesStrings{
 		MeetingPrefix:       "Meeting ",

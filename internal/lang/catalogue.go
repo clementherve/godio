@@ -179,6 +179,8 @@ type TrayStrings struct {
 	FailedTitle            string
 	FirstRunTitle          string
 	FirstRunBodyFmt        string
+	Recording              string
+	NotesRewritten         string
 }
 
 // DoctorStrings covers the `godio doctor` report.
@@ -260,6 +262,7 @@ type ErrStrings struct {
 	SetupFirstFmt       string
 	ClaudeTimeoutFmt    string
 	TrayMissingFmt      string
+	NoIndex             string
 }
 
 // NotesStrings covers the pipeline's progress lines and the words godio writes into the vault.
